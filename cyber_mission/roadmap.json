@@ -1,0 +1,647 @@
+[
+  {
+    "title": "System And Network Foundations",
+    "children": [
+      {
+        "title": "Lab Environment Setup",
+        "children": [
+          {
+            "title": "Virtualization",
+            "children": [
+              "Install or configure VirtualBox.",
+              "Set up Kali Linux.",
+              "Set up Ubuntu Linux.",
+              "Understand NAT and host-only networking.",
+              "Create an isolated virtual lab.",
+              "Create VM snapshots."
+            ]
+          },
+          {
+            "title": "Development Environment",
+            "children": [
+              "Configure Python.",
+              "Configure VS Code.",
+              "Configure Git.",
+              "Create an organized learning workspace."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Linux Fundamentals",
+        "children": [
+          {
+            "title": "Linux File System",
+            "children": [
+              "Understand Linux directory structure.",
+              "Learn absolute and relative paths.",
+              "Practice pwd, ls, cd and tree.",
+              "Practice mkdir, touch, cp, mv and rm."
+            ]
+          },
+          {
+            "title": "File Processing",
+            "children": [
+              "Practice cat, less, head and tail.",
+              "Practice grep and find.",
+              "Practice wc, sort and uniq.",
+              "Understand pipes and redirection.",
+              "Practice tar, gzip and unzip."
+            ]
+          },
+          {
+            "title": "Users and Permissions",
+            "children": [
+              "Understand users and groups.",
+              "Practice whoami, id and sudo.",
+              "Understand read, write and execute permissions.",
+              "Practice chmod and chown.",
+              "Understand root and privilege concepts."
+            ]
+          },
+          {
+            "title": "System Administration",
+            "children": [
+              "Understand Linux processes.",
+              "Practice ps, top and htop.",
+              "Understand process IDs.",
+              "Learn apt package management.",
+              "Understand systemctl and services.",
+              "Learn journalctl and system logs."
+            ]
+          },
+          {
+            "title": "Linux Networking",
+            "children": [
+              "Understand ip addr and ip route.",
+              "Practice ping and traceroute.",
+              "Practice ss, dig and nslookup.",
+              "Practice curl and wget.",
+              "Understand SSH fundamentals."
+            ]
+          },
+          {
+            "title": "Bash Scripting",
+            "children": [
+              "Learn variables.",
+              "Learn conditional statements.",
+              "Learn loops.",
+              "Learn functions.",
+              "Create a basic system information script."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Networking",
+        "children": [
+          {
+            "title": "Networking Theory",
+            "children": [
+              "Learn OSI model.",
+              "Learn TCP/IP model.",
+              "Understand IPv4 and IPv6.",
+              "Understand MAC addresses and ARP.",
+              "Learn subnetting fundamentals.",
+              "Understand public and private IP addresses.",
+              "Understand ports and protocols."
+            ]
+          },
+          {
+            "title": "Network Protocols",
+            "children": [
+              "TCP and UDP.",
+              "TCP three-way handshake.",
+              "DNS.",
+              "HTTP and HTTPS.",
+              "DHCP.",
+              "SSH.",
+              "TLS fundamentals."
+            ]
+          },
+          {
+            "title": "Networking Practical",
+            "children": [
+              "Analyze local network configuration.",
+              "Practice DNS resolution.",
+              "Test authorized lab connectivity.",
+              "Identify local TCP connections."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Windows Fundamentals",
+        "children": [
+          {
+            "title": "Windows Administration",
+            "children": [
+              "Task Manager.",
+              "Windows services.",
+              "File permissions.",
+              "Local users and groups.",
+              "PowerShell fundamentals.",
+              "Windows Event Viewer.",
+              "Windows Defender fundamentals."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "SOC And Defensive Security",
+    "children": [
+      {
+        "title": "Network Traffic Analysis",
+        "children": [
+          {
+            "title": "Wireshark",
+            "children": [
+              "Understand network interfaces.",
+              "Capture traffic from an authorized lab.",
+              "Understand PCAP files.",
+              "Learn display filters.",
+              "Analyze DNS packets.",
+              "Identify TCP handshakes.",
+              "Analyze local test HTTP traffic.",
+              "Understand TCP streams.",
+              "Create a packet analysis report."
+            ]
+          },
+          {
+            "title": "tcpdump",
+            "children": [
+              "Capture local lab traffic.",
+              "Understand protocol filters.",
+              "Save packet capture files.",
+              "Read saved packet captures."
+            ]
+          },
+          {
+            "title": "Nmap",
+            "children": [
+              "Understand network discovery concepts.",
+              "Identify open ports on owned virtual machines.",
+              "Identify test services.",
+              "Interpret scan output.",
+              "Prepare an authorized lab inventory report."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "SOC Fundamentals",
+        "children": [
+          {
+            "title": "Security Operations",
+            "children": [
+              "Understand SOC structure.",
+              "Understand SOC analyst responsibilities.",
+              "Learn SIEM fundamentals.",
+              "Learn EDR fundamentals.",
+              "Learn IDS fundamentals.",
+              "Understand alert triage.",
+              "Understand true positives and false positives.",
+              "Understand Indicators of Compromise.",
+              "Learn the incident response lifecycle."
+            ]
+          },
+          {
+            "title": "Log Analysis",
+            "children": [
+              "Analyze sample Linux authentication logs.",
+              "Analyze sample Windows event logs.",
+              "Identify failed login events.",
+              "Understand timestamps and time zones.",
+              "Learn log correlation.",
+              "Investigate unusual events in training datasets."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Wazuh SIEM",
+        "children": [
+          {
+            "title": "Home Lab",
+            "children": [
+              "Understand Wazuh architecture.",
+              "Set up Wazuh in an isolated environment.",
+              "Configure one test endpoint.",
+              "Explore the Wazuh dashboard.",
+              "Collect endpoint logs."
+            ]
+          },
+          {
+            "title": "Detection and Monitoring",
+            "children": [
+              "Investigate sample authentication alerts.",
+              "Understand file integrity monitoring.",
+              "Understand alert severity.",
+              "Document a sample incident.",
+              "Recommend defensive measures."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Detection Engineering",
+        "children": [
+          {
+            "title": "Detection Concepts",
+            "children": [
+              "MITRE ATT&CK fundamentals.",
+              "Understand Sigma rules.",
+              "Understand YARA rules.",
+              "Analyze indicators using training datasets.",
+              "Document detection limitations."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Digital Forensics And Threat Intelligence",
+    "children": [
+      {
+        "title": "Digital Forensics Fundamentals",
+        "children": [
+          {
+            "title": "Evidence Handling",
+            "children": [
+              "Understand digital evidence.",
+              "Understand chain of custody.",
+              "Understand evidence preservation.",
+              "Learn file hashing.",
+              "Compare MD5, SHA-1 and SHA-256.",
+              "Create an evidence inventory."
+            ]
+          },
+          {
+            "title": "File Analysis",
+            "children": [
+              "Understand file signatures and extensions.",
+              "Understand hexadecimal representation.",
+              "Learn the strings utility.",
+              "Learn ExifTool using sample files.",
+              "Learn CyberChef.",
+              "Compare file hashes."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Digital Forensics Tools",
+        "children": [
+          {
+            "title": "Autopsy",
+            "children": [
+              "Create a training investigation case.",
+              "Import a public forensic training disk image.",
+              "Analyze file system artifacts.",
+              "Analyze sample browser artifacts.",
+              "Build an event timeline.",
+              "Export findings."
+            ]
+          },
+          {
+            "title": "Volatility 3",
+            "children": [
+              "Understand memory forensics.",
+              "Analyze a public training memory image.",
+              "Identify processes.",
+              "Understand process relationships.",
+              "Document findings."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "OSINT and Threat Intelligence",
+        "children": [
+          {
+            "title": "Ethical OSINT",
+            "children": [
+              "Learn public-source research methodology.",
+              "Understand ethical and privacy considerations.",
+              "Learn source verification.",
+              "Research fictional or authorized domains.",
+              "Learn image verification.",
+              "Verify sample metadata.",
+              "Document sources and confidence levels."
+            ]
+          },
+          {
+            "title": "Cyber Threat Intelligence",
+            "children": [
+              "Understand IOC and TTP.",
+              "Understand strategic intelligence.",
+              "Understand operational intelligence.",
+              "Understand tactical intelligence.",
+              "Understand MITRE ATT&CK mapping.",
+              "Analyze published threat reports.",
+              "Create a defensive threat intelligence summary."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Python Security Automation",
+        "children": [
+          {
+            "title": "Python Exercises",
+            "children": [
+              "File reading and writing.",
+              "JSON processing.",
+              "CSV processing.",
+              "Regular expressions.",
+              "Log parsing.",
+              "Hash calculation.",
+              "Develop a local file integrity checker.",
+              "Develop a sample log analysis utility."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Projects, Research And Portfolio",
+    "children": [
+      {
+        "title": "Existing Projects",
+        "children": [
+          {
+            "title": "Custom Chromium Browser",
+            "children": [
+              "Review source code.",
+              "Understand architecture.",
+              "Document security and privacy features.",
+              "Identify limitations.",
+              "Create architecture diagram.",
+              "Create README.",
+              "Capture screenshots.",
+              "Prepare a project demonstration."
+            ]
+          },
+          {
+            "title": "CTF Platform",
+            "children": [
+              "Understand architecture.",
+              "Review challenge isolation.",
+              "Review authentication.",
+              "Review deployment.",
+              "Document individual contributions.",
+              "Create installation guide.",
+              "Create README.",
+              "Capture screenshots."
+            ]
+          },
+          {
+            "title": "Password Manager",
+            "children": [
+              "Understand existing encryption implementation.",
+              "Understand password storage design.",
+              "Test using dummy credentials.",
+              "Review hardcoded secrets.",
+              "Document limitations.",
+              "Create a threat model.",
+              "Create README.",
+              "Prepare a project demonstration."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "New Security Projects",
+        "children": [
+          {
+            "title": "Mini SOC Home Lab",
+            "children": [
+              "Create architecture diagram.",
+              "Collect endpoint logs.",
+              "Investigate sample security alerts.",
+              "Create an incident report.",
+              "Prepare GitHub documentation."
+            ]
+          },
+          {
+            "title": "Digital Forensics Toolkit",
+            "children": [
+              "Create file hash verification utility.",
+              "Add metadata extraction.",
+              "Add evidence inventory functionality.",
+              "Test using public training datasets.",
+              "Create a forensic case report.",
+              "Prepare GitHub documentation."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Research Projects",
+        "children": [
+          {
+            "title": "Cyber Warfare Research",
+            "children": [
+              "Review existing research draft.",
+              "Refine research questions.",
+              "Verify academic references.",
+              "Review documented historical incidents.",
+              "Write findings.",
+              "Document limitations.",
+              "Prepare research summary."
+            ]
+          },
+          {
+            "title": "Sri Lanka Conflict-Related Cyber Activity Research",
+            "children": [
+              "Review existing research draft.",
+              "Define a neutral academic scope.",
+              "Verify publicly documented historical claims.",
+              "Separate verified evidence from allegations.",
+              "Respect individual privacy.",
+              "Prepare academic references.",
+              "Prepare research summary."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "GitHub Management",
+        "children": [
+          {
+            "title": "Repository and Profile Updates",
+            "children": [
+              "Review existing repositories.",
+              "Create professional profile README.",
+              "Improve profile biography.",
+              "Improve repository descriptions.",
+              "Improve project README files.",
+              "Add installation instructions.",
+              "Add project screenshots.",
+              "Pin strongest repositories.",
+              "Review repositories for exposed secrets.",
+              "Document personal contributions accurately."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Portfolio Website",
+        "children": [
+          {
+            "title": "Website Development",
+            "children": [
+              "Design home page.",
+              "Create About Me section.",
+              "Create skills section.",
+              "Create projects section.",
+              "Create research section.",
+              "Create contact section.",
+              "Add downloadable CV.",
+              "Add GitHub links.",
+              "Add LinkedIn link.",
+              "Test responsive design.",
+              "Review content accuracy."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Internship Readiness",
+    "children": [
+      {
+        "title": "Technical Assessment",
+        "children": [
+          {
+            "title": "Linux Practical Assessment",
+            "children": [
+              "Navigate the file system independently.",
+              "Manage file permissions.",
+              "Inspect processes.",
+              "Inspect services.",
+              "Analyze sample logs.",
+              "Write a basic Bash script."
+            ]
+          },
+          {
+            "title": "Cybersecurity Practical Assessment",
+            "children": [
+              "Analyze a training PCAP.",
+              "Investigate a sample SIEM alert.",
+              "Calculate forensic evidence hashes.",
+              "Analyze public training evidence.",
+              "Explain defensive recommendations."
+            ]
+          },
+          {
+            "title": "Project Knowledge",
+            "children": [
+              "Explain project architectures.",
+              "Explain technology choices.",
+              "Explain individual contributions.",
+              "Explain AI assistance honestly.",
+              "Explain limitations and known weaknesses."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Professional Identity",
+        "children": [
+          {
+            "title": "CV",
+            "children": [
+              "Prepare a one-page CV.",
+              "Add education.",
+              "Add verified technical skills.",
+              "Add projects.",
+              "Add research.",
+              "Proofread.",
+              "Export as PDF."
+            ]
+          },
+          {
+            "title": "LinkedIn",
+            "children": [
+              "Set professional profile picture.",
+              "Create professional headline.",
+              "Write About section.",
+              "Add education.",
+              "Add skills.",
+              "Add project links."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Interview Preparation",
+        "children": [
+          {
+            "title": "HR Interview",
+            "children": [
+              "Tell me about yourself.",
+              "Why cybersecurity?",
+              "Why should we select you?",
+              "Explain strengths and weaknesses.",
+              "Explain academic challenges honestly."
+            ]
+          },
+          {
+            "title": "Technical Interview",
+            "children": [
+              "Linux interview questions.",
+              "Networking interview questions.",
+              "SOC and SIEM interview questions.",
+              "Digital forensics interview questions.",
+              "Python interview questions.",
+              "Git and GitHub interview questions.",
+              "Project demonstration practice."
+            ]
+          },
+          {
+            "title": "Internship Applications",
+            "children": [
+              "Identify eligible internship opportunities.",
+              "Review application requirements.",
+              "Prepare application documents.",
+              "Track application status.",
+              "Prepare for practical tests.",
+              "Prepare for interviews."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Spoken English",
+    "children": [
+      {
+        "title": "Spoken English",
+        "children": [
+          {
+            "title": "Daily Practice",
+            "children": [
+              "Listen to English for 10 minutes.",
+              "Read aloud for 10 minutes.",
+              "Practice speaking for 15 minutes.",
+              "Record and review speaking practice.",
+              "Practice professional vocabulary.",
+              "Practice self-introduction.",
+              "Explain cybersecurity concepts in simple English.",
+              "Explain project architecture in English.",
+              "Practice interview questions.",
+              "Practice professional emails."
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
