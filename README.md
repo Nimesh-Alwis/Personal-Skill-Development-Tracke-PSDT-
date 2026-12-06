@@ -2,6 +2,10 @@
 
 Toodle 3.3.0 is an offline Windows desktop planner for projects, personal tasks, learning, deadlines, and time tracking. Its customizable dashboard brings together today's priorities, upcoming deadlines, work targets, a focus timer, and productivity charts.
 
+![Toodle dashboard in a custom dark theme, showing work capacity, progress, weekly productivity, and the focus timer](docs/screenshots/dashboard.png)
+
+[View the dashboard in light mode](docs/screenshots/dashboard-light.png)
+
 ## Install or upgrade
 
 Toodle supports 64-bit Windows 10 and 11 and uses Microsoft Edge WebView2. The packaged app includes its frontend, Python runtime, fonts, quotes, and project templates.
@@ -33,6 +37,14 @@ Dependency installation needs internet access or local caches. Toodle runs offli
 Choose **Customize** to reorder cards by dragging or using the up and down buttons. Clear a checkbox to hide its card. Toodle saves the layout in your local workspace. Click a dashboard count to open the corresponding view. Select a task or project to show its actions, and find completed Today tasks in **Done** below the open tasks.
 
 Use **Ctrl+K** to search or run a command, **Ctrl+N** to add a task, and **Refresh** to reload the dashboard. In **Settings**, you can set a workspace name, switch themes, customize colors, and reduce motion. The dashboard rotates through 1,000 bundled quotes with pause and next controls.
+
+### Screenshots
+
+| Projects | Focus Mode |
+| --- | --- |
+| [![Project cards and the selected project's actions](docs/screenshots/projects.png)](docs/screenshots/projects.png) | [![Focus Mode with a 25-minute timer and break controls](docs/screenshots/focus-mode.png)](docs/screenshots/focus-mode.png) |
+
+[![Settings in light mode, showing appearance, workspace preferences, reminders, and backups](docs/screenshots/settings.png)](docs/screenshots/settings.png)
 
 ## Use the classic interface
 
