@@ -247,7 +247,7 @@ class App(ctk.CTk):
             self.user.grid()
         self.update_nav()
 
-    def show(self, page, *, selected=None, query=""):
+    def show(self, page, *, selected=None, query="", dashboard_scope=None, groups=None, project_scope=None):
         page = ALIASES.get(page, page)
         self.active_page = page
         self.update_nav()
@@ -266,9 +266,12 @@ class App(ctk.CTk):
 
             self.view = RoadmapView(self, wrapper)
         elif page in ("Today", "Upcoming", "Overdue", "Urgent Tasks", "All Tasks", "Completed Tasks", "Archive"):
-            self.view = PlannerView(self, wrapper, page, query)
+            self.view = PlannerView(self, wrapper, page, query, dashboard_scope=dashboard_scope, groups=groups)
         elif page in ("Learning Journal", "Projects"):
             self.view = Records(self, wrapper, journal=page == "Learning Journal")
+            if page == "Projects" and project_scope:
+                self.view.scope.set(project_scope)
+                self.view.refresh(selection=selected)
         elif page in ("Focus Mode", "Time Tracker", "Habits", "Daily Review"):
             self.view = {"Focus Mode":FocusView, "Time Tracker":TimeView,
                          "Habits":HabitsView, "Daily Review":ReviewView}[page](self, wrapper)

@@ -546,12 +546,19 @@ class Store:
                     self._record_history(task, "Completed" if completed else "Reopened")
             self._recalculate()
 
-    def delete(self, table, identifier):
+    def delete(self, table, identifier, *, archive_project_tasks=False):
         if table not in ("phases", "tasks", "projects", "journal", "roadmaps", "categories"):
             raise ValueError("Unsupported item.")
         with self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
             item = self.row(table, identifier)
+            if table == "projects" and archive_project_tasks:
+                self.conn.execute(
+                    """UPDATE tasks SET archived=1, updated_at=?
+                       WHERE id IN (SELECT task_id FROM effective_projects WHERE project_id=?)
+                         AND id NOT IN (SELECT task_id FROM effective_projects WHERE project_id<>?)""",
+                    (self.stamp(), identifier, identifier),
+                )
             self.conn.execute(f"DELETE FROM {table} WHERE id=?", (identifier,))
             if table == "roadmaps" and self.settings()["original_roadmap_id"] == str(identifier):
                 self._set_settings({"original_roadmap_id": ""})

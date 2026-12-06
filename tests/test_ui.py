@@ -8,6 +8,54 @@ from tempfile import TemporaryDirectory
 
 @unittest.skipUnless(os.environ.get("CYBER_MISSION_TEST_UI") == "1", "requires a desktop session")
 class WindowTests(unittest.TestCase):
+    def test_workspace_actions_drilldowns_and_completed_today(self):
+        from unittest.mock import patch
+
+        from cyber_mission.app import App
+        from cyber_mission.store import Store
+        from cyber_mission.widgets import SUCCESS, color
+
+        with TemporaryDirectory() as folder:
+            store = Store(Path(folder) / "workspace-ui.sqlite3")
+            app = App(store)
+            try:
+                project = store.save_project({"title": "Project for deletion"})
+                linked = store.save_task(None, None, {"title": "Linked work", "project_id": project})
+                day = store.today().isoformat()
+                done = store.save_task(None, None, {"title": "Check this today", "due_date": day})
+                open_task = store.save_task(None, None, {"title": "Still open today", "due_date": day})
+                app.show("Projects")
+                view = app.view
+                view.select_card(view.records[project])
+                self.assertEqual(view.project_title.cget("text"), "Project for deletion")
+                self.assertEqual(view.project_actions["Mute"].cget("state"), "normal")
+                with patch("cyber_mission.records.messagebox.askyesnocancel", return_value=True):
+                    view.project_actions["Delete"].invoke()
+                self.assertNotIn(project, view.records)
+                self.assertEqual(store.row("tasks", linked)["archived"], 1)
+
+                app.show("Today", query=" today")
+                app.complete_task(done, True, selection=f"t{done}")
+                tasks = app.view.table
+                self.assertEqual(list(tasks.rows), [f"t{open_task}", f"t{done}"])
+                self.assertEqual(tasks.tree.set(f"t{done}", "check"), "☑")
+                self.assertEqual(tasks.tree.tag_configure("d-completed")["foreground"], color(SUCCESS))
+                tasks.tree.selection_set(f"t{open_task}")
+                app.view.update_action_panel()
+                self.assertEqual(app.view.action_title.cget("text"), "Still open today")
+
+                app.show("Dashboard")
+                app.update()
+                panel = next(widget for widget in app.view.scroll.winfo_children()
+                             if any(getattr(child, "cget", None) and child.__class__.__name__ == "CTkLabel"
+                                    and child.cget("text") == "Completed" for child in widget.winfo_children()))
+                panel._canvas.event_generate("<Button-1>", x=2, y=2)
+                self.assertEqual(app.view.dashboard_scope, "Completed")
+                self.assertIn(f"t{done}", app.view.table.rows)
+                self.assertTrue(all(row["status"] == "Completed" for row in app.view.table.rows.values()))
+            finally:
+                app.close()
+
     def test_asura_quick_add_project_mute_and_import_review(self):
         from cyber_mission.app import App
         from cyber_mission.project_io import markdown_project

@@ -36,6 +36,22 @@ class AsuraTests(unittest.TestCase):
         self.now = datetime(2026,12,7,10,30,tzinfo=self.zone)
         self.store = self.open(self.root / "asura.sqlite3")
 
+    def test_project_deletion_archives_only_exclusive_tasks(self):
+        store = self.store
+        project = store.save_project({"title": "Delete this project"})
+        other = store.save_project({"title": "Keep this project"})
+        with store.conn:
+            roadmap = store._insert("roadmaps", {"title": "Shared roadmap", "project_id": other})
+        owned = store.save_task(None, None, {"title": "Owned", "project_id": project})
+        shared = store.save_task(None, None, {"title": "Shared", "project_id": project, "roadmap_id": roadmap})
+        standalone = store.save_task(None, None, {"title": "Standalone"})
+        total = report(store, active=True)["totals"]["total"]
+        store.delete("projects", project, archive_project_tasks=True)
+        self.assertEqual(report(store, active=True)["totals"]["total"], total - 1)
+        self.assertEqual(store.row("tasks", owned)["archived"], 1)
+        self.assertEqual(store.row("tasks", shared)["archived"], 0)
+        self.assertEqual(store.row("tasks", standalone)["archived"], 0)
+
     def open(self, path):
         store = Store(path, now=lambda:self.now)
         self.addCleanup(store.close)

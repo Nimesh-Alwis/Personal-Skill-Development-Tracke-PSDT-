@@ -6,17 +6,32 @@ import customtkinter as ctk
 
 from .agenda import SORTS, deadlines, instances, matches, sort_tasks, task_lists
 from .dates_ui import DateField
-from .progress import date_range
+from .progress import date_range, report
 from .work import daily_target
 from .store import PRIORITIES, STATUSES, iso
 from .task_view import named_choices, show_occurrence_form, show_task_form
-from .widgets import MUTED, WARNING, Form, button, card, label, option, readable_color, search_entry, table
+from .widgets import FIELD, MUTED, SUCCESS, WARNING, Form, button, card, color, label, option, readable_color, scrolling, search_entry, table
 
 COLUMNS = (
     ("title", "Task", 200), ("check", "Done", 50), ("category", "Category", 112),
     ("due", "Deadline", 104), ("countdown", "Countdown", 150), ("priority", "Priority", 70),
     ("status", "Status", 105), ("scheduled", "Scheduled", 102), ("context", "Project / Roadmap", 150),
 )
+
+PROGRESS_SCOPES = {
+    "Overall completion": None, "Total tasks": None, "Completed": ("Completed",),
+    "Pending": ("Not Started", "On Hold"), "In progress": ("In Progress",),
+}
+
+
+def dashboard_rows(store, scope):
+    if scope in PROGRESS_SCOPES:
+        statuses = PROGRESS_SCOPES[scope]
+        return [row for row in report(store, active=True)["units"]
+                if statuses is None or row["status"] in statuses]
+    if scope == "recent":
+        return report(store, active=True)["recent"]
+    return task_lists(store)[scope]
 
 
 def task_key(row):
@@ -124,9 +139,10 @@ class TaskTable:
                 return "break"
         return None
 
-    def populate(self, rows, selection=None):
+    def populate(self, rows, selection=None, *, keep_completed_in_place=False):
         selected = self.tree.selection()
         selection = selection or (selected[0] if selected else None)
+        scroll = self.tree.yview()[0]
         self.rows = {}
         self.tree.delete(*self.tree.get_children())
         paint = deadlines(self.app.store)
@@ -164,14 +180,18 @@ class TaskTable:
             for row in rows:
                 self.insert(row, paint)
         if selection in self.rows:
-            self.tree.selection_set(selection)
-            self.tree.focus(selection)
-            self.tree.see(selection)
+            if keep_completed_in_place and self.rows[selection]["status"] == "Completed":
+                self.tree.yview_moveto(scroll)
+            else:
+                self.tree.selection_set(selection)
+                self.tree.focus(selection)
+                self.tree.see(selection)
 
     def insert(self, row, paint, parent=""):
         deadline = paint(row)
         tag = f"d-{deadline.state}"
-        self.tree.tag_configure(tag, foreground=readable_color(deadline.color))
+        self.tree.tag_configure(tag, foreground=color(SUCCESS) if row["status"] == "Completed"
+                                else readable_color(deadline.color))
         key = task_key(row)
         self.rows[key] = row
         due = row["due_date"] + (f' {row["due_time"]}' if row["due_time"] else "")
@@ -188,13 +208,14 @@ class TaskTable:
 
 
 class PlannerView:
-    def __init__(self, app, parent, mode, query=""):
+    def __init__(self, app, parent, mode, query="", *, dashboard_scope=None, groups=None):
         self.app = app
         self.parent = parent
         self.mode = mode
         self.store = app.store
         self.day = self.store.today().isoformat()
-        self.groups = {}
+        self.groups = dict(groups or {})
+        self.dashboard_scope = dashboard_scope
         self.include_muted = False
         self.table = None
         self.selected = None
@@ -207,23 +228,14 @@ class PlannerView:
         self.search.insert(0, query)
         self.sort = option(app, top, SORTS, width=94, command=self.refresh)
         self.sort.pack(side="left", padx=(0, 6))
-        self.style = option(app, top, ("List", "Tree", "Kanban", "Timeline") if mode == "All Tasks" else ("List",),
+        self.style = option(app, top, ("List", "Tree", "Kanban", "Timeline")
+                            if mode == "All Tasks" and not dashboard_scope else ("List",),
                             width=93, command=self.refresh)
         self.style.pack(side="left", padx=(0, 6))
         button(app, top, "Filters", self.filters, width=65).pack(side="left")
-        actions = app.line(parent, 1)
-        for name, callback, width in (
-            ("Details", lambda row: edit_task(app, row), 55),
-            ("Series", self.edit_series, 53),
-            ("Schedule", lambda row: reschedule(app, row), 67),
-            ("Deadline", lambda row: reschedule(app, row, True), 65),
-            ("Duplicate", self.duplicate, 70),
-            ("Archive" if mode != "Archive" else "Restore", self.archive, 62),
-            ("Delete", lambda row: delete_task(app, row), 54),
-            ("Timer", lambda row: app.assign_timer(row["id"]), 50),
-        ):
-            button(app, actions, name, lambda cb=callback: self.run(cb), width=width).pack(side="left", padx=(0, 4))
         plan = app.line(parent, 2)
+        if dashboard_scope:
+            button(app, plan, "Back to dashboard", lambda: app.show("Dashboard"), width=130).pack(side="left")
         if mode in ("Today", "Today’s Tasks"):
             self.day_field = DateField(app, plan, self.day)
             self.day_field.pack(side="left", padx=(0, 5))
@@ -243,6 +255,29 @@ class PlannerView:
         self.slot.grid(row=4, column=0, sticky="nsew")
         self.slot.columnconfigure(0, weight=1)
         self.slot.rowconfigure(0, weight=1)
+        self.action_panel = scrolling(parent)
+        self.action_panel.configure(width=205, fg_color=FIELD)
+        self.action_panel.grid(row=4, column=1, sticky="ns", padx=(10, 0))
+        self.action_title = label(app, self.action_panel, "", kind="heading", wraplength=188, justify="left")
+        self.action_title.grid(row=0, column=0, columnspan=2, sticky="w", padx=5, pady=(8, 4))
+        self.action_status = label(app, self.action_panel, "", kind="small", wraplength=188, justify="left")
+        self.action_status.grid(row=1, column=0, columnspan=2, sticky="w", padx=5, pady=(0, 6))
+        self.action_panel.columnconfigure((0, 1), weight=1)
+        self.task_actions = {}
+        for index, (name, callback) in enumerate((
+            ("Edit", lambda row: edit_task(app, row)),
+            ("Done", lambda row: toggle_task(app, row)),
+            ("Schedule", lambda row: reschedule(app, row)),
+            ("Deadline", lambda row: reschedule(app, row, True)),
+            ("Duplicate", self.duplicate),
+            ("Archive" if mode != "Archive" else "Restore", self.archive),
+            ("Delete", lambda row: delete_task(app, row)),
+            ("Timer", lambda row: app.assign_timer(row["id"])),
+            ("Edit series", self.edit_series),
+        )):
+            action = button(app, self.action_panel, name, lambda cb=callback: self.run(cb), width=91)
+            action.grid(row=2 + index // 2, column=index % 2, padx=2, pady=2, sticky="ew")
+            self.task_actions[name] = action
         self.refresh()
 
     def apply_day(self):
@@ -281,6 +316,8 @@ class PlannerView:
         form.add("last", "Deadline to", self.groups.get("last", ""), date_picker=True)
 
     def source(self):
+        if self.dashboard_scope:
+            return dashboard_rows(self.store, self.dashboard_scope)
         if self.mode in ("Today", "Today’s Tasks"):
             lists = task_lists(self.store, self.day)
             planned = lists["Today"]
@@ -314,15 +351,21 @@ class PlannerView:
         rows = sort_tasks((r for r in self.source() if matches(
             r, query=self.search.get().strip(), now=self.store.now(), **self.groups
         )), self.sort.get())
-        if self.sort.get() == "Manual" and self.mode in ("Today", "Today’s Tasks"):
+        today_view = self.mode in ("Today", "Today’s Tasks")
+        if self.sort.get() == "Manual" and today_view:
             ranks = {f't{r["task_id"]}' + (f':{r["occurrence_date"]}' if r["occurrence_date"] else ""):
                      r["position"] for r in self.store.rows("SELECT * FROM day_order WHERE day=?", (self.day,))}
             rows.sort(key=lambda row: ranks.get(task_key(row), len(ranks)))
+        if today_view:
+            rows.sort(key=lambda row: row["status"] == "Completed")
         style = self.style.get()
-        if self.mode not in ("Today", "Today’s Tasks"):
-            self.summary.configure(text=f"{len(rows)} tasks" if rows else "No tasks match this view.")
+        if not today_view:
+            scope = "Recently completed" if self.dashboard_scope == "recent" else self.dashboard_scope
+            summary = f"{len(rows)} tasks" if rows else "No tasks match this view."
+            self.summary.configure(text=f"{scope} · {summary}" if scope else summary)
         if style in ("List", "Tree") and self.table and self.table.hierarchy == (style == "Tree"):
-            self.table.populate(rows, chosen)
+            self.table.populate(rows, chosen, keep_completed_in_place=today_view and selection is not None)
+            self.update_action_panel()
             return
         for child in self.slot.winfo_children():
             child.destroy()
@@ -330,9 +373,25 @@ class PlannerView:
         if style in ("List", "Tree"):
             self.table = TaskTable(self.app, self.slot, hierarchy=style == "Tree", multi=True)
             self.table.frame.grid(row=0, column=0, sticky="nsew")
-            self.table.populate(rows, chosen)
+            self.table.tree.bind("<<TreeviewSelect>>", self.update_action_panel, add="+")
+            self.table.populate(rows, chosen, keep_completed_in_place=today_view and selection is not None)
         else:
+            self.selected = next((row for row in rows if task_key(row) == chosen), None)
             self.render_cards(rows, style)
+        self.update_action_panel()
+
+    def update_action_panel(self, _event=None):
+        row = self.table.current() if self.table else self.selected
+        if not row:
+            self.action_panel.grid_remove()
+            return
+        self.action_panel.grid()
+        self.action_title.configure(text=row["title"])
+        completed = row["status"] == "Completed"
+        self.action_status.configure(text="✓ Done" if completed else row["status"],
+                                     text_color=SUCCESS if completed else MUTED)
+        self.task_actions["Done"].configure(text="Reopen" if completed else "Mark done")
+        self.task_actions["Edit series"].configure(state="normal" if row["recurring"] else "disabled")
 
     def render_cards(self, rows, style):
         app = self.app
@@ -364,7 +423,7 @@ class PlannerView:
 
     def select_card(self, row):
         self.selected = row
-        edit_task(self.app, row)
+        self.update_action_panel()
 
     def change_status(self, row, status):
         if row["recurring"] or len(self.store.subtree(row["id"])) > 1:
@@ -402,6 +461,8 @@ class PlannerView:
             index = rows.index(row)
             target = index + direction
             if not 0 <= target < len(rows):
+                return
+            if (row["status"] == "Completed") != (rows[target]["status"] == "Completed"):
                 return
             rows[index], rows[target] = rows[target], rows[index]
             with self.store.conn:

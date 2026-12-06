@@ -14,12 +14,16 @@ from .store import DAY
 from .widgets import ACCENT, BORDER, CARD, ERROR, MUTED, SUCCESS, TEXT, WARNING, button, card, color, entry, label, option
 
 
-def metric(app, parent, caption, value, tone=TEXT, detail=""):
+def metric(app, parent, caption, value, tone=TEXT, detail="", *, command=None):
     frame = card(parent)
     label(app, frame, caption, kind="small", tone=MUTED).pack(anchor="w", padx=14, pady=(10, 1))
     label(app, frame, str(value), kind="metric", tone=tone).pack(anchor="w", padx=14, pady=(0, 3))
     if detail:
         label(app, frame, detail, kind="small", tone=MUTED).pack(anchor="w", padx=14, pady=(0, 7))
+    if command:
+        for widget in (frame, *frame.winfo_children()):
+            widget.configure(cursor="hand2")
+            widget.bind("<Button-1>", lambda _event: command())
     return frame
 
 

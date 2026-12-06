@@ -12,7 +12,7 @@ from .project_io import PROJECT_EXTRA, import_project, project_document
 from .project_wizard import open_wizard, save_template, export_project_file, confirm_undo
 from .store import JOURNAL_FIELDS, PROJECT_FIELDS, PRIORITIES, STATUSES, validate_checklist
 from .transfer import export_journal
-from .widgets import ACCENT, BORDER, FIELD, MUTED, PRIMARY, TEXT, Form, button, card, entry, label, option, search_entry, table
+from .widgets import ACCENT, BORDER, FIELD, MUTED, PRIMARY, TEXT, Form, button, card, entry, label, option, scrolling, search_entry, table
 
 JOURNAL_LABELS = (
     ("understood", "What I understood"), ("exercises", "Practical exercises completed"),
@@ -87,24 +87,16 @@ class Records:
         self.search.pack(side="left", fill="x", expand=True, padx=(0, 9))
         button(app, toolbar, "New entry" if journal else "New project",
                self.edit_new, primary=True).pack(side="left", padx=(0, 6))
-        button(app, toolbar, "Edit", self.edit, width=55).pack(side="left", padx=(0, 6))
-        button(app, toolbar, "Delete", self.delete, width=59).pack(side="left", padx=(0, 6))
         if journal:
+            button(app, toolbar, "Edit", self.edit, width=55).pack(side="left", padx=(0, 6))
+            button(app, toolbar, "Delete", self.delete, width=59).pack(side="left", padx=(0, 6))
             button(app, toolbar, "Dates", self.journal_dates, width=48).pack(side="left", padx=4)
             button(app, toolbar, "Export journal", self.export, width=105).pack(side="left")
 
         if not journal:
-            self.scope = option(app, toolbar, ("Active", "Muted", "Archived", "All"), command=lambda _c: self.refresh(), width=98)
+            self.scope = option(app, toolbar, ("Active", "Active work", "Muted", "Archived", "All"),
+                                command=lambda _c: self.refresh(), width=108)
             self.scope.pack(side="left", padx=3)
-            project_bar = app.line(parent, 1)
-            for caption, call in (
-                ("Linked tasks", self.tasks), ("Add task", self.add_linked_task), ("Copy", self.copy_project),
-                ("Mute / unmute", self.mute), ("Archive / restore", self.archive), ("More actions", self.more),
-            ):
-                button(app, project_bar, caption, call, width=65).pack(side="left", padx=(0, 4))
-            parent.rowconfigure(1, weight=0)
-            parent.rowconfigure(2, weight=2)
-            parent.rowconfigure(3, weight=1)
         columns = (
             [("title", "Topic", 260), ("day", "Date", 110), ("minutes", "Minutes", 80)]
             if journal else
@@ -113,18 +105,41 @@ class Records:
         )
         wrapper, self.tree = table(parent, columns, height=9)
         self.wrapper = wrapper
-        wrapper.grid(row=1 if journal else 2, column=0, sticky="nsew")
+        wrapper.grid(row=1, column=0, sticky="nsew")
         if not journal:
-            self.cards = app.scroll_page(parent, row=2)
+            parent.rowconfigure(2, weight=0)
+            self.cards = app.scroll_page(parent, row=1)
             self.cards.columnconfigure((0, 1), weight=1, uniform="projects")
-            self.layout = option(app, project_bar, ("Cards", "List"), width=78, command=lambda _v: self.refresh())
+            self.layout = option(app, toolbar, ("Cards", "List"), width=78, command=lambda _v: self.refresh())
             self.layout.pack(side="left", padx=4)
+            self.project_cards = {}
         self.tree.bind("<<TreeviewSelect>>", self.update_preview)
         self.tree.bind("<Double-1>", lambda event: self.edit() if self.tree.identify_row(event.y) else None)
-        preview_card = card(parent)
-        preview_card.grid(row=2 if journal else 3, column=0, sticky="nsew", pady=(9, 0))
+        if journal:
+            preview_card = card(parent)
+            preview_card.grid(row=2, column=0, sticky="nsew", pady=(9, 0))
+        else:
+            preview_card = scrolling(parent)
+            self.project_panel = preview_card
+            preview_card.configure(width=218, fg_color=FIELD)
+            preview_card.grid(row=1, column=1, sticky="ns", padx=(10, 0))
+            self.project_title = label(app, preview_card, "", kind="heading", wraplength=204, justify="left")
+            self.project_title.pack(anchor="w", padx=6, pady=(8, 4))
+            actions = ctk.CTkFrame(preview_card, fg_color="transparent")
+            actions.pack(fill="x", padx=4, pady=4)
+            actions.columnconfigure((0, 1), weight=1)
+            self.project_actions = {}
+            for index, (caption, command) in enumerate((
+                ("Edit", self.edit), ("Delete", self.delete), ("Mute", self.mute), ("Archive", self.archive),
+                ("Linked tasks", self.tasks), ("Add task", self.add_linked_task),
+                ("Duplicate", self.copy_project), ("More actions", self.more),
+            )):
+                action = button(app, actions, caption, command, width=94)
+                action.grid(row=index // 2, column=index % 2, sticky="ew", padx=2, pady=2)
+                self.project_actions[caption] = action
         self.preview = ctk.CTkTextbox(
-            preview_card, height=88, wrap="word", font=app.fonts["body"], text_color=TEXT, fg_color="transparent",
+            preview_card, height=88 if journal else 170, width=200,
+            wrap="word", font=app.fonts["body"], text_color=TEXT, fg_color="transparent",
             scrollbar_button_color=BORDER,
         )
         self.preview.pack(fill="both", expand=True, padx=9, pady=6)
@@ -141,6 +156,8 @@ class Records:
             data = [row for row in data if scope == "All"
                     or scope == "Muted" and row["is_muted"]
                     or scope == "Archived" and row["archived"]
+                    or scope == "Active work" and not row["is_muted"] and not row["archived"]
+                    and row["status"] not in ("Completed", "On Hold")
                     or scope == "Active" and not row["is_muted"] and not row["archived"]]
         if self.journal:
             from .progress import date_range
@@ -184,25 +201,31 @@ class Records:
         app = self.app
         for child in self.cards.winfo_children():
             child.destroy()
+        self.project_cards.clear()
         if not self.records:
             label(app, self.cards, "No projects in this view.", tone=MUTED).grid(row=0,column=0,sticky="w")
         paint = deadlines(self.store)
         for index, row in enumerate(self.records.values()):
             frame = card(self.cards)
+            self.project_cards[row["id"]] = frame
             frame.grid(row=index//2,column=index%2,sticky="nsew",padx=5,pady=5)
-            ctk.CTkFrame(frame,fg_color=row["color"],height=3).pack(fill="x",padx=10,pady=(9,0))
+            stripe = ctk.CTkFrame(frame, fg_color=row["color"], height=3)
+            stripe.pack(fill="x", padx=10, pady=(9, 0))
             name = f'{row["icon"] or "◇"}  {row["title"]}'
-            label(app, frame, name, kind="heading", wraplength=230, justify="left").pack(anchor="w",padx=10,pady=(9,3))
+            heading = label(app, frame, name, kind="heading", wraplength=185, justify="left")
+            heading.pack(anchor="w", padx=10, pady=(9, 3))
             info = ["Archived" if row["archived"] else "Muted" if row["is_muted"] else "Active",
                     f'{row["progress"]}% progress']
             if not row["is_muted"] and not row["archived"]:
                 info.append(paint(row | {"due_time": ""}).text)
-            label(app, frame, " · ".join(info), kind="small", tone=MUTED, wraplength=240).pack(anchor="w",padx=10)
-            menu = ctk.CTkFrame(frame,fg_color="transparent")
-            menu.pack(fill="x",padx=7,pady=7)
-            button(app, menu, "Details", lambda item=row: self.select_card(item, edit=True), width=55).pack(side="left",padx=2)
-            button(app, menu, "Unmute" if row["is_muted"] else "Mute", lambda item=row: self.mute(item), width=55).pack(side="left",padx=2)
-            button(app, menu, "Select", lambda item=row: self.select_card(item), width=52).pack(side="left",padx=2)
+            detail = label(app, frame, " · ".join(info), kind="small", tone=MUTED, wraplength=185, justify="left")
+            detail.pack(anchor="w", padx=10, pady=(0, 9))
+            for widget in (frame, stripe, heading, detail):
+                widget.bind("<Button-1>", lambda _event, item=row: self.select_card(item))
+            button(app, frame, "Select", lambda item=row: self.select_card(item), width=54).pack(
+                anchor="w", padx=10, pady=(0, 8),
+            )
+        self.update_project_panel(self.current())
 
     def select_card(self, row, edit=False):
         self.tree.selection_set(str(row["id"]))
@@ -292,8 +315,10 @@ class Records:
 
     def update_preview(self, _event=None):
         row = self.current()
+        if not self.journal:
+            self.update_project_panel(row)
         if not row:
-            text = "Select an entry to view details." if self.records else "No matching entries."
+            text = ("Select an entry to view details." if self.records else "No matching entries.") if self.journal else ""
         elif self.journal:
             text = "\n\n".join([
                 f'{row["title"]} · {row["day"]} · {row["minutes"]} min',
@@ -324,10 +349,55 @@ class Records:
         self.preview.insert("1.0", text)
         self.preview.configure(state="disabled")
 
+    def update_project_panel(self, row):
+        identifier = row["id"] if row else None
+        if row:
+            self.project_panel.grid()
+        else:
+            self.project_panel.grid_remove()
+        self.project_title.configure(text=row["title"] if row else "Select a project")
+        for name, action in self.project_actions.items():
+            action.configure(state="normal" if row or name == "More actions" else "disabled")
+        self.project_actions["Mute"].configure(text="Unmute" if row and row["is_muted"] else "Mute")
+        self.project_actions["Archive"].configure(text="Restore" if row and row["archived"] else "Archive")
+        for key, frame in self.project_cards.items():
+            frame.configure(border_color=ACCENT if key == identifier else BORDER, border_width=2 if key == identifier else 1)
+
     def delete(self):
         record = self.current()
-        if record and messagebox.askyesno("Delete item", f'Delete “{record["title"]}”?', parent=self.app):
-            self.app.action(lambda: self.app.destructive(lambda: self.store.delete(self.table_name, record["id"])))
+        if not record:
+            return
+        identifier = record["id"]
+        archive_tasks = False
+        if not self.journal and self.store.conn.execute(
+            "SELECT 1 FROM effective_projects WHERE project_id=? LIMIT 1", (identifier,)
+        ).fetchone():
+            archive_tasks = messagebox.askyesnocancel(
+                "Delete project",
+                f'Delete “{record["title"]}”?\n\n'
+                "Yes: archive tasks that belong only to this project.\n"
+                "No: keep tasks in the workspace and remove the project link.\n"
+                "Cancel: keep the project.",
+                parent=self.app,
+            )
+            if archive_tasks is None:
+                return
+        elif not messagebox.askyesno("Delete item", f'Delete “{record["title"]}”?', parent=self.app):
+            return
+        def remove():
+            timer = self.app.timer
+            if not self.journal and (timer.project_id == identifier or (
+                archive_tasks and timer.task_id is not None and project_ids(self.store, timer.task_id) == {identifier}
+            )):
+                timer.stop()
+            if not self.journal and archive_tasks and self.app.timer_task is not None:
+                if project_ids(self.store, self.app.timer_task) == {identifier}:
+                    self.app.timer_task = None
+            self.store.delete(self.table_name, identifier, archive_project_tasks=archive_tasks)
+            self.app.update_timer_bar()
+
+        self.app.action(lambda: self.app.destructive(remove),
+                        success="Journal entry deleted." if self.journal else "Project deleted. Dashboard totals updated.")
 
     def tasks(self):
         project = self.current()

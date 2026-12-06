@@ -120,18 +120,19 @@ def report(store, first="", last="", *, active=False, retain_recorded_time=False
         if not unit["archived"] and due and due >= today and unit["status"] != "Completed":
             upcoming.append(unit)
 
-    active = [phase for phase in phases if phase["start_date"] and phase["start_date"] <= today
+    active_phases = [phase for phase in phases if (not active or by_phase[phase["id"]]["total"])
+              and phase["start_date"] and phase["start_date"] <= today
               and (not phase["due_date"] or today <= phase["due_date"])]
     return dict(
         breakdown=breakdown, on_time=(timely, dated), average_days=elapsed / durations if durations else None,
         repeats=(repeated_done, repeats), estimated_minutes=estimated,
-        totals=totals, by_phase=by_phase, phases=phases, completed_by_day=completed_by_day,
+        totals=totals, units=units, by_phase=by_phase, phases=phases, completed_by_day=completed_by_day,
         planned_by_day=planned_by_day, seconds_by_day=seconds_by_day,
         seconds_by_category=seconds_by_category, timer_seconds_by_task=minutes_by_task,
         today_tasks=today_tasks, recent=sorted(recently_completed, key=lambda u: u["completed_on"], reverse=True),
         upcoming=sorted(upcoming, key=lambda u: u["due"]),
         days_remaining=max(0, (date.fromisoformat(settings["roadmap_deadline"]) - store.today()).days + 1),
-        current_phase=" · ".join(phase["title"] for phase in active) or "No phase scheduled today",
+        current_phase=" · ".join(phase["title"] for phase in active_phases) or "No phase scheduled today",
     )
 
 

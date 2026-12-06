@@ -1,6 +1,6 @@
 # ASURA — Personal Command Center
 
-ASURA 3.0 is an offline Windows desktop planner for projects, personal tasks, learning, deadlines and time tracking. It upgrades the existing Cyber Mission workspace and keeps the original cybersecurity roadmap available.
+ASURA is an offline Windows desktop planner for projects, personal tasks, learning, deadlines and time tracking. The React dashboard and the classic interface share the existing ASURA workspace and Cyber Mission roadmap.
 
 ## Install or upgrade
 
@@ -8,17 +8,27 @@ Extract the Windows build and open ASURA.exe from its bundled folder. If Cyber M
 
 ## Run from source
 
-Use 64-bit Python 3.12 on Windows with Tcl/Tk enabled in the Python installer. Run these commands from the project folder in PowerShell.
+Use 64-bit Python 3.12, Node.js 22.12 or newer, and Microsoft Edge WebView2. Enable Tcl/Tk in the Python installer to use the classic interface. Run these commands from the project folder in PowerShell.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe main.py
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run build
+.\.venv\Scripts\python.exe desktop_main.py
 ```
 
-Package installation needs internet access or a local wheel cache. Cyber Mission runs offline once its dependencies are installed. The packaged build runs without a separate Python installation.
+Dependency installation needs internet access or local caches. ASURA runs offline after installation. The packaged build runs without Python or Node.js installed separately.
 
-## Use ASURA
+## Use the React dashboard
+
+Choose **Customize** to reorder cards by dragging or using the up and down buttons. Clear a checkbox to hide its card. ASURA saves the layout in your local workspace. Click a dashboard count to open the corresponding view. Select a task or project to show its actions, and find completed Today tasks in **Done** below the open tasks.
+
+Use **Ctrl+K** to search or run a command. Use **Ctrl+N** to add a task. Settings includes light and dark themes, custom colors, and reduced motion.
+
+## Use the classic interface
+
+Run `.\.venv\Scripts\python.exe desktop_main.py --classic` or launch the packaged `ASURA.exe --classic`. The classic interface supports the advanced workflows below.
 
 - **Quick Add** opens with Ctrl+N. Enter a title and press Enter to save. Expand **More options** for a project, deadline, duration, priority, category or repeat schedule.
 - **Projects** provides project cards, project metadata, checklists, linked tasks, and phase management. Mute a card to hide its tasks, work blocks, and reminders from the active workspace. The **Muted** filter brings the cards back for management. Historical analytics retain their records.
@@ -51,10 +61,10 @@ Activate the virtual environment and run the build script from the project folde
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-.\build.bat
+.\build-react.bat
 ```
 
-If PowerShell blocks activation, run `.venv\Scripts\activate.bat` and `build.bat` from Command Prompt. Launch `dist\V2\Cyber Mission\Cyber Mission.exe`. Keep the entire `Cyber Mission` directory together when copying or sharing the build.
+If PowerShell blocks activation, run `.venv\Scripts\activate.bat` and `build-react.bat` from Command Prompt. Launch `dist\React\ASURA\ASURA.exe`. Keep the entire `ASURA` directory together when copying or sharing the build. Use `build.bat` to package the classic version separately.
 
 ## Test and maintain
 

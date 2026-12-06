@@ -82,7 +82,7 @@ class Dashboard:
         for column in range(4):
             p.columnconfigure(column, weight=1, uniform="dashboard")
         totals = data["totals"]
-        projects = [p for p in active_projects(store) if (self.project is None or p["id"]==self.project)]
+        projects = [p for p in active_projects(store) if (self.project is None or p["id"] == self.project)]
         muted = store.conn.execute("SELECT count(*) FROM projects WHERE is_muted=1").fetchone()[0]
         today = store.today()
         target = daily_target(store,today) / 60
@@ -103,7 +103,7 @@ class Dashboard:
             ("Time remaining", fmt_minutes(max(0,(target-today_hours)*60)), TEXT),
         )
         for index, (caption, value, tone) in enumerate(values):
-            metric(app, p, caption, value, tone).grid(
+            metric(app, p, caption, value, tone, command=lambda name=caption: self.open_metric(name)).grid(
                 row=index // 4, column=index % 4, sticky="nsew", padx=4, pady=4,
             )
         tools = ctk.CTkFrame(p, fg_color="transparent")
@@ -124,14 +124,14 @@ class Dashboard:
             collapsed = key in app.dashboard_collapsed
             button(app, head, ("▸ " if collapsed else "▾ ") + title,
                    lambda name=key: self.toggle(name), width=36).pack(side="left")
-            button(app, head, "Open", lambda page=destination: app.show(page), width=45).pack(side="right")
+            button(app, head, "Open", lambda name=key, page=destination: self.open_section(name, page),
+                   width=45).pack(side="right")
             if collapsed:
                 continue
             if key == "phases":
                 label(app, outer, data["current_phase"], kind="small", tone=MUTED, wraplength=260).pack(padx=5)
-                label(app, outer, f'{data["days_remaining"]} days in the original roadmap window',
-                      kind="small", tone=MUTED, wraplength=260).pack(padx=5)
-                phase_bars(app, outer, data).pack(fill="x", padx=5, pady=4)
+                phases = [phase for phase in data["phases"] if data["by_phase"][phase["id"]]["total"]]
+                phase_bars(app, outer, data | {"phases": phases}).pack(fill="x", padx=5, pady=4)
             elif key == "projects":
                 for project in projects[:5]:
                     text = paint(project | {"due_time": ""})
@@ -154,6 +154,26 @@ class Dashboard:
                     label(app, outer, "No tasks in this section", tone=MUTED).pack(anchor="w", padx=10, pady=8)
                 for task in rows[:4]:
                     self.task_card(outer, task, paint(task))
+
+    def open_task_list(self, scope):
+        self.app.show("All Tasks", dashboard_scope=scope,
+                      groups={"project": self.project, "category": self.category})
+
+    def open_metric(self, caption):
+        if caption == "Active projects":
+            self.app.show("Projects", project_scope="Active work", selected=self.project)
+        elif caption == "Muted projects":
+            self.app.show("Projects", project_scope="Muted")
+        elif caption in ("Total study hours", "Work today", "Time remaining"):
+            self.app.show("Time Tracker")
+        else:
+            self.open_task_list("Critical" if caption == "Critical deadlines" else caption)
+
+    def open_section(self, key, page):
+        if key in ("Today", "Overdue", "Critical", "Upcoming", "Active", "recent", "Recurring"):
+            self.open_task_list(key)
+        else:
+            self.app.show(page)
 
     def filters(self):
         projects=named_choices(self.app.store,"projects","All active projects")
