@@ -1,0 +1,23 @@
+# Changelog
+
+## 3.0.0
+
+- Introduced the ASURA desktop interface with an orange-accent dark palette, light palette, custom colors, and a collapsible sidebar.
+- Added shared project mute and archive visibility across active task, calendar, search, planning and notification surfaces.
+- Added project cards, custom metadata, project hierarchy management, full-project JSON and reusable templates.
+- Added Excel, Markdown, CSV, JSON and pasted-outline project imports with editable validation previews and guarded undo.
+- Added separate work and break records, manual entries, persisted timer recovery, weekday work targets and date exceptions.
+- Added Focus Mode, Time Tracker, Habits, Daily Review, command search, keyboard shortcuts and task undo.
+- Added backup previews, optional automatic backup retention, and a compatible ASURA schema upgrade.
+
+## 2.0.0
+
+- Added independent tasks, customizable categories, multiple roadmaps, project task trees, quick entry, and global search.
+- Added monthly, weekly, and agenda views, reusable date pickers, independent work dates and deadlines, and planned study sessions.
+- Added automatic date and time countdowns with configurable thresholds and colors. Today, Upcoming, and Overdue show live counts.
+- Added configurable dashboard sections, task filters, Kanban, a deadline timeline, daily workload planning, and task history and archiving.
+- Extended recurring tasks to support weekdays, selected weekdays, weekly and monthly schedules, and custom day intervals. Individual occurrence changes retain the original occurrence ID and completion.
+- Added persisted reminders with snooze, dismissal, and a notification center, plus optional Windows tray and sign-in startup.
+- Extended analytics by category, project and roadmap, including on-time completion and recurring consistency.
+- Added a V1-to-V2 SQLite migration with a pre-upgrade snapshot. Existing V1 snapshots open through the restore workflow. Workspace JSON now transfers tasks, settings, and history together.
+- Retained the original cybersecurity roadmap, editable projects, journal, study timer, appearance settings, and existing export formats.

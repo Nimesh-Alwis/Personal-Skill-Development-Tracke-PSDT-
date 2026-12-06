@@ -3,7 +3,9 @@
 from collections import Counter, defaultdict
 from datetime import date
 
-from .store import DAY, iso, schedule
+from .store import DAY, iso
+from .agenda import deadlines, instances
+from .visibility import hidden_ids, hidden_phase_ids, active_projects
 
 
 def percent(completed, total):
@@ -20,77 +22,109 @@ def date_range(first, last):
     )
 
 
-def report(store, first="", last=""):
+def report(store, first="", last="", *, active=False, retain_recorded_time=False, project=None, category=None):
     includes = date_range(first, last)
     today = store.today().isoformat()
     settings = store.settings()
     phases, tasks = store.tree()
     phase_by_id = {phase["id"]: phase for phase in phases}
-    completions = store._completion_dates()
-    parents = {task["parent_id"] for task in tasks}
+    if active:
+        hidden_phases = hidden_phase_ids(store)
+        phases = [p for p in phases if p["id"] not in hidden_phases]
+    categories = {row["id"]: row["title"] for row in store.rows("SELECT * FROM categories")}
     minutes_by_task = Counter()
     seconds_by_day, seconds_by_category = Counter(), Counter()
-
+    estimated = 0
+    hidden = hidden_ids(store) if active else set()
+    visible_projects = {row["id"] for row in active_projects(store)}
+    effective = {row["id"]: row for row in instances(store, templates=True, history=True) if not row["occurrence"]}
     for entry in store.rows("SELECT * FROM study_sessions"):
+        if entry["kind"] == "Break":
+            continue
         minutes_by_task[entry["task_id"]] += entry["seconds"]
+        if (active and not retain_recorded_time
+                and (entry["task_id"] in hidden or entry["project_id"] and entry["project_id"] not in visible_projects)):
+            continue
+        if project is not None and entry["project_id"] != project:
+            continue
+        if category is not None and effective.get(entry["task_id"],{}).get("category_id") != category:
+            continue
         if includes(entry["day"]):
             seconds_by_day[entry["day"]] += entry["seconds"]
             seconds_by_category[entry["category"]] += entry["seconds"]
     for task in tasks:
         seconds = task["actual_minutes"] * 60
+        if active and not retain_recorded_time and task["id"] in hidden:
+            continue
+        if project is not None and effective.get(task["id"],{}).get("effective_project_id") != project:
+            continue
+        if category is not None and task["category_id"] != category:
+            continue
         if seconds and includes(task["actual_on"]):
             seconds_by_day[task["actual_on"]] += seconds
-            seconds_by_category[phase_by_id[task["phase_id"]]["title"]] += seconds
-
-    units = []
-    for task in tasks:
-        phase = phase_by_id[task["phase_id"]]
-        shared = dict(id=task["id"], title=task["title"], phase_id=phase["id"], phase=phase["title"],
-                      priority=task["priority"])
-        completed_dates = completions[task["id"]]
-        occurrence_days = set(completed_dates)
-        if task["recurring"]:
-            first_day, last_day = schedule(task, phase, settings)
-            start = date.fromisoformat(first_day)
-            occurrence_days.update(
-                (start + index * DAY).isoformat()
-                for index in range((date.fromisoformat(last_day) - start).days + 1)
+            name = categories.get(task["category_id"]) or phase_by_id.get(task["phase_id"], {}).get(
+                "title", "General study"
             )
-        for day in sorted(occurrence_days):
-            done = completed_dates.get(day, "")
-            units.append(dict(shared, day=day, start=day, due=day, completed_on=done,
-                              status="Completed" if done else "Not Started"))
-        if not task["recurring"] and task["id"] not in parents:
-            units.append(dict(
-                shared, day="", start=task["start_date"], due=task["due_date"],
-                completed_on=task["completed_on"], status=task["status"],
-            ))
+            seconds_by_category[name] += seconds
 
+    paint = deadlines(store)
+    units = [
+        row | dict(day=row["occurrence"], due=row["due_date"], start=row["start_date"])
+        for row in instances(store, first, last, leaves=True, history=True)
+        if row["id"] not in hidden and (not active or not row["archived"])
+        and (project is None or row["effective_project_id"] == project)
+        and (category is None or row["category_id"] == category)
+    ]
     totals = Counter()
     by_phase = defaultdict(Counter)
+    breakdown = {kind: defaultdict(Counter) for kind in ("category", "project", "roadmap")}
+    timely = dated = elapsed = durations = repeats = repeated_done = 0
+    recorded = {(row["task_id"], row["occurrence_date"]): row for row in store.rows(
+        "SELECT * FROM completion_history WHERE event='Completed' ORDER BY id"
+    )}
     completed_by_day, planned_by_day = Counter(), Counter()
     today_tasks, recently_completed, upcoming = [], [], []
     for unit in units:
         due, done = unit["due"], unit["completed_on"]
         if includes(due):
-            for counts in (totals, by_phase[unit["phase_id"]]):
+            estimated += unit["estimate_minutes"]
+            groups = [totals, by_phase[unit["phase_id"]]]
+            for kind, bucket in breakdown.items():
+                groups.append(bucket[unit[kind] or "Unassigned"])
+            for counts in groups:
                 counts["total"] += 1
                 counts[unit["status"]] += 1
-                if unit["status"] != "Completed" and due and due < today:
+                if not unit["archived"] and paint(unit).state == "overdue":
                     counts["overdue"] += 1
             if due:
                 planned_by_day[due] += 1
+        if unit["occurrence"] and due <= today and includes(due):
+            repeats += 1
+            repeated_done += bool(done)
         if done and includes(done):
+            record = recorded.get((unit["id"], unit["occurrence"]), {})
+            deadline_date = record.get("due_date") or due
+            if deadline_date:
+                dated += 1
+                hour = record.get("due_time", "")
+                timestamp = record.get("recorded_at", "")
+                timely += (timestamp[11:16] <= hour if done == deadline_date and hour and len(timestamp) > 10
+                           else done <= deadline_date)
+            if unit["created_at"] and done >= unit["created_at"][:10]:
+                durations += 1
+                elapsed += (date.fromisoformat(done) - date.fromisoformat(unit["created_at"][:10])).days
             completed_by_day[done] += 1
             recently_completed.append(unit)
-        if due == today or unit["start"] == today:
+        if not unit["archived"] and today in (due, unit["start"], unit["scheduled_date"]):
             today_tasks.append(unit)
-        if due and due >= today and unit["status"] != "Completed":
+        if not unit["archived"] and due and due >= today and unit["status"] != "Completed":
             upcoming.append(unit)
 
     active = [phase for phase in phases if phase["start_date"] and phase["start_date"] <= today
               and (not phase["due_date"] or today <= phase["due_date"])]
     return dict(
+        breakdown=breakdown, on_time=(timely, dated), average_days=elapsed / durations if durations else None,
+        repeats=(repeated_done, repeats), estimated_minutes=estimated,
         totals=totals, by_phase=by_phase, phases=phases, completed_by_day=completed_by_day,
         planned_by_day=planned_by_day, seconds_by_day=seconds_by_day,
         seconds_by_category=seconds_by_category, timer_seconds_by_task=minutes_by_task,

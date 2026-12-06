@@ -1,6 +1,10 @@
-# Cyber Mission
+# ASURA — Personal Command Center
 
-Cyber Mission is an offline Windows desktop tracker for a 35-day cybersecurity learning and internship preparation roadmap. Five technical phases run alongside daily Spoken English practice. The app also tracks projects, journal entries, and study sessions.
+ASURA 3.0 is an offline Windows desktop planner for projects, personal tasks, learning, deadlines and time tracking. It upgrades the existing Cyber Mission workspace and keeps the original cybersecurity roadmap available.
+
+## Install or upgrade
+
+Extract the Windows build and open ASURA.exe from its bundled folder. If Cyber Mission is already installed, close the older app first. ASURA snapshots the existing SQLite database before migrating it. See [UPGRADE.md](UPGRADE.md) for backup locations, recovery instructions and an isolated manual test.
 
 ## Run from source
 
@@ -14,30 +18,32 @@ python -m venv .venv
 
 Package installation needs internet access or a local wheel cache. Cyber Mission runs offline once its dependencies are installed. The packaged build runs without a separate Python installation.
 
-## Use the tracker
+## Use ASURA
 
-- **Roadmap** shows the four levels. Select a phase or task to add underneath it, or choose a parent in the editor. Edit a branch's phase and parent to move it. **Move up** and **Move down** reorder items among siblings.
-- **Today’s Tasks** shows leaf tasks starting or due on the selected date, plus daily repeats for that date. Use **All Tasks** or **Roadmap** for undated and overdue work. Click **Done** or press Space on a selected task to update completion.
-- **Learning Journal** records exercises, commands, resources, and tomorrow’s goals. Search matches text across the entries. Markdown export includes the entire journal.
-- **Projects** starts with eight editable records. Each has an independent checklist, status, and progress field. Local file references are saved as paths.
-- **Study timer** can be associated with a task using **Use timer**. Choose an open timer or a 25- or 50-minute focus session. The timer saves on pause, stop, and close, with periodic saves while running.
-- **Settings** controls roadmap dates, theme, font size, daily study target, reminders, and backup location. To move scheduled dates with a new start, select **Shift phase and task dates with the roadmap start** before saving. Completion dates and study history stay on their original calendar days.
+- **Quick Add** opens with Ctrl+N. Enter a title and press Enter to save. Expand **More options** for a project, deadline, duration, priority, category or repeat schedule.
+- **Projects** provides project cards, project metadata, checklists, linked tasks, and phase management. Mute a card to hide its tasks, work blocks, and reminders from the active workspace. The **Muted** filter brings the cards back for management. Historical analytics retain their records.
+- **Add project** opens the creation wizard. Choose a manual outline, paste formatted text, duplicate an existing project, apply a template, or import Excel, CSV, Markdown or JSON. Review the hierarchy and validation messages before saving. Spreadsheet imports support header mapping, worksheet selection and a configurable CSV delimiter. Windows file selection supports a drop target when TkDND is available.
+- **Calendar** shows month, week, month agenda, and daily agenda. A date cell labels deadlines with **D**, scheduled work with **W**, and planned focus blocks with **＋**. Drag a task row to a date cell and review the date change in the editor. Select the drag mode to distinguish scheduled work from a deadline change.
+- **Focus Mode** runs a stopwatch or a 25-, 50-, 90-minute or custom session. Pause the timer for interruptions or use a separate break session. If the session was interrupted when the app exited, the next launch offers to retain or resume the saved portion.
+- **Time Tracker** records productive minutes and breaks. **Work capacity** supports different weekday targets, date overrides and zero-minute rest days. **Daily Review** shows an overview, reflection, and planning controls for tomorrow.
+- **Habits** gives you a seven-day completion grid for repeat occurrences. **Learning Journal** supports search, dates, project and task links, and Markdown export.
+- **Analytics** includes active task counts and historical reports. The original V1 and V2 task, calendar, study and roadmap views continue through the updated navigation.
+- **Ctrl+K** opens commands and workspace search. **Include muted results** enables an explicit search of muted project content. Use Ctrl+F for page search and Ctrl+1–4 for Dashboard, Today, Calendar and Projects. Ctrl+Z and Ctrl+Y operate on supported edits when focus is outside a text field.
 
-## Progress and scheduling
+## Project import templates
 
-- The 285 learning items include ten daily Spoken English templates. Each template has 35 separately checkable days, so the initial dashboard counts 625 planned units.
-- Progress counts leaf tasks and completed daily occurrences. A task with children derives completion from them. Checking a parent updates its descendant leaves. Daily repeats use the selected date. To record a different day, change the daily repeat date first. Turning off a repeat preserves its recorded days.
-- Each technical phase covers seven days. Initial leaf deadlines are distributed through its phase. Daily repeats fall back to their phase dates, then the roadmap dates if no dates were entered.
-- Analytics filters completion percentage, phase bars, and remaining counts by due date. Completions by day use the recorded completion date. Daily study charts use the study date. Undated leaves count in the unfiltered totals.
-- Dashboard pending includes **Not Started** and **On Hold**. Overdue counts unfinished units due before today. Study totals add timer sessions and manually logged task time. Journal minutes are kept in the journal.
+- [Excel](templates/asura-project-template.xlsx)
+- [Markdown](templates/asura-project-template.md)
+- [CSV](templates/asura-project-template.csv)
+- [JSON](templates/asura-project-template.json)
 
-## Database, backups, and exports
+Use JSON for a full project transfer with nested tasks, repeat rules, completions and associated time entries. Spreadsheet exports represent deeper task levels with path text. A workspace backup captures the entire database. Project templates reset progress and time history and can shift planned dates relative to a new anchor.
 
-The SQLite database is stored at `%LOCALAPPDATA%\Cyber Mission\cyber_mission.sqlite3`. The app seeds the roadmap on first launch. Saving an editor or taking an action such as checking, reordering, or deleting a task commits the change immediately.
+## Data, backups, and exports
 
-Use **Settings → Create backup** to save a timestamped SQLite snapshot. Restore and reset ask for confirmation and make a backup of the current data first. **Export roadmap JSON** saves phases, tasks, and daily completions in a portable file. Import adds phases from a Cyber Mission version 1 JSON export and assigns new IDs. Use a database backup to transfer the full state, including timer sessions, projects, journal entries, and settings.
+The writable database stays in the existing Cyber Mission AppData folder. Settings offers manual and optional daily local backups, restore preview, import and export. Daily backup retention applies to automatically generated files. Drop-in workspace JSON restore replaces the current workspace after confirmation and a safety backup. The default agenda export covers the next 60 days and respects active visibility.
 
-Settings also exports tasks to CSV and progress and journal entries to Markdown. The database and backups may include private learning notes, file references, and progress.
+Windows notification settings include quiet hours and optional tray operation. For reminders while the window is hidden, enable the tray and background reminders. The tray menu offers Quick Add, Focus Mode, the current timer, urgent tasks and a notification toggle. Full exit ends the local reminder process. Windows sign-in startup is an opt-in setting.
 
 ## Build the Windows executable
 
@@ -48,7 +54,7 @@ Activate the virtual environment and run the build script from the project folde
 .\build.bat
 ```
 
-If PowerShell blocks activation, run `.venv\Scripts\activate.bat` and `build.bat` from Command Prompt. Launch `dist\Cyber Mission\Cyber Mission.exe`. Keep the entire `Cyber Mission` directory together when copying or sharing the build.
+If PowerShell blocks activation, run `.venv\Scripts\activate.bat` and `build.bat` from Command Prompt. Launch `dist\V2\Cyber Mission\Cyber Mission.exe`. Keep the entire `Cyber Mission` directory together when copying or sharing the build.
 
 ## Test and maintain
 
@@ -61,9 +67,17 @@ python -m unittest discover -s tests -v
 Remove-Item Env:CYBER_MISSION_TEST_UI
 ```
 
-The second run opens a window and checks navigation, forms, search, filters, resizing, and theme changes. The tests use temporary databases.
+The second run opens the Windows app and exercises navigation, task forms, search, filtering, resizing and theme changes. The tests use temporary databases.
 
-- `cyber_mission/schema.py` defines the SQLite tables. `store.py` validates edits, manages transactions, and recalculates parent status. `roadmap.json` contains the first-launch seed.
-- `progress.py` expands repeating tasks into daily units and calculates totals. The dashboard and analytics share these calculations.
+- `cyber_mission/schema.py` defines the starting schema and `migrations.py` upgrades it. `store.py` validates edits, manages transactions, and recalculates parent status. `roadmap.json` contains the first-launch seed.
+- `planning.py` handles timezone-aware countdowns and repeat rules. `agenda.py` expands the repeat series and supplies task lists to Calendar, the dashboard, and analytics. `progress.py` calculates leaf-only totals.
 - `app.py` and the page modules build the interface with CustomTkinter. The roadmap uses a Tk tree for its expandable rows. `timer.py` uses a monotonic clock for elapsed time and saves duration independently of task completion.
 - `transfer.py` handles SQLite snapshots and portable exports. Roadmap imports validate and save the tree in one transaction. An invalid entry rolls back the import.
+
+## Implementation notes
+
+- \`visibility.py\` and the SQLite project ownership views define which tasks appear in the active workspace. Muting changes project state and reminder eligibility while preserving deadlines and completed work.
+- \`project_io.py\` validates inputs and saves imports in a transaction. Undo checks that the imported rows have stayed unchanged before removing them.
+- \`work.py\` applies date overrides before weekday targets. \`timer.py\` uses a single session checkpoint and records work and breaks independently.
+
+The interface is in English. Kanban uses status selectors to move cards. ASURA reads its native project JSON, legacy roadmap JSON, and workspace JSON through their matching import actions. For a repeat, edit one occurrence, split the series at a future occurrence, or edit the entire series. See [CHANGELOG.md](CHANGELOG.md) for release changes.

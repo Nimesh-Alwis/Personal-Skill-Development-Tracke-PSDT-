@@ -1,4 +1,4 @@
-VERSION = 1
+VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (

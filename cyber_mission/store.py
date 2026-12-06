@@ -4,10 +4,13 @@ import json
 import os
 import sqlite3
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from .schema import SCHEMA, VERSION
+from .migrations import migrate_v1, seed_metadata
+from .migration_v3 import migrate_v2, seed_v3
+from .planning import clock, normalize_rule, occurrence_dates, preferred_zone, deadline_rules
 
 STATUSES = ("Not Started", "In Progress", "Completed", "On Hold")
 PRIORITIES = ("Critical", "High", "Medium", "Low")
@@ -16,6 +19,8 @@ TASK_FIELDS = dict(
     **PHASE_FIELDS, status="Not Started", priority="Medium", estimate_minutes=0,
     actual_minutes=0, actual_on="", completed_on="", notes="", resources="", tags="", recurring=0,
 )
+PLANNING_FIELDS = dict(scheduled_date="", due_time="", recurrence_rule="", repeat_until="", repeat_from="",
+                       daily_priority=0)
 PROJECT_FIELDS = dict(
     **PHASE_FIELDS, technologies="", github="", progress=0, checklist="[]",
     notes="", files="", status="Not Started",
@@ -104,38 +109,65 @@ def validate_checklist(encoded):
 
 
 def schedule(task, phase, settings):
-    start = task["start_date"] or phase["start_date"] or settings["roadmap_start"]
-    end = task["due_date"] or phase["due_date"] or settings["roadmap_deadline"]
-    return start, end
+    phase = phase or {}
+    start = (task["start_date"] or task.get("scheduled_date") or phase.get("start_date")
+             or task.get("repeat_from") or task["due_date"] or task.get("created_at", "")[:10]
+             or settings["roadmap_start"])
+    return start, task.get("repeat_until") or phase.get("due_date") or ""
 
 
 def validate_schedule(task, phase, settings):
     start, end = schedule(task, phase, settings)
-    if end < start:
-        raise ValueError("A daily task needs an end date on or after its start date.")
-    if (date.fromisoformat(end) - date.fromisoformat(start)).days >= 3660:
-        raise ValueError("A daily task can span up to 3,660 days.")
+    if end and end < start:
+        raise ValueError("A repeat series must end on or after its first day.")
+    if end and (date.fromisoformat(end) - date.fromisoformat(start)).days >= 3660:
+        raise ValueError("A repeat series with an end date can span up to 3,660 days.")
 
 
 class Store:
-    def __init__(self, path=None, today=date.today):
+    def __init__(self, path=None, today=None, now=None):
         self.path = Path(path) if path is not None else app_folder() / "cyber_mission.sqlite3"
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.today = today
+        self._today = today
+        self._now = now
+        self._zone = preferred_zone("Asia/Colombo")
         self.conn = sqlite3.connect(self.path)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
-        version = self.conn.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, VERSION):
+        try:
+            version = self.conn.execute("PRAGMA user_version").fetchone()[0]
+            if version == 0:
+                self.conn.executescript(SCHEMA)
+                with self.conn:
+                    self.conn.execute("BEGIN IMMEDIATE")
+                    if self.conn.execute("SELECT 1 FROM settings WHERE key='initialized'").fetchone() is None:
+                        self._seed()
+                        self.conn.execute("PRAGMA user_version=1")
+                migrate_v1(self.conn)
+            elif version == 1:
+                migrate_v1(self.conn, self.path)
+            elif version not in (2, VERSION):
+                raise ValueError("This database was created with an unsupported version of Cyber Mission.")
+            migrate_v2(self.conn, self.path if version == 2 else None)
+            self.reload_timezone()
+        except Exception:
             self.conn.close()
-            raise ValueError("This database was created with an unsupported version of Cyber Mission.")
-        self.conn.executescript(SCHEMA)
-        with self.conn:
-            # The transaction includes the first-launch flag and the entire seed.
-            self.conn.execute("BEGIN IMMEDIATE")
-            if self.conn.execute("SELECT 1 FROM settings WHERE key='initialized'").fetchone() is None:
-                self._seed()
-            self.conn.execute(f"PRAGMA user_version = {VERSION}")
+            raise
+
+    def reload_timezone(self):
+        self._zone = preferred_zone(self.settings().get("timezone", "Asia/Colombo"))
+
+    def now(self):
+        if self._now:
+            return self._now()
+        now = datetime.now(self._zone)
+        return datetime.combine(self._today(), now.timetz()) if self._today else now
+
+    def today(self):
+        return self._today() if self._today else self.now().date()
+
+    def stamp(self):
+        return self.now().isoformat(timespec="seconds")
 
     def close(self):
         self.conn.close()
@@ -213,6 +245,17 @@ class Store:
         for name in PROJECTS:
             self._insert("projects", dict(title=name))
         self._set_settings({"initialized": 1})
+        if "roadmap_id" in {row[1] for row in self.conn.execute("PRAGMA table_info(tasks)")}:
+            seed_metadata(self.conn)
+            self.conn.execute(
+                """UPDATE tasks SET recurrence_rule=CASE WHEN recurring=1 THEN 'Daily' ELSE '' END,
+                   roadmap_id=(SELECT roadmap_id FROM phases WHERE phases.id=tasks.phase_id),
+                   category_id=(SELECT id FROM categories WHERE title=CASE WHEN
+                       (SELECT title FROM phases WHERE phases.id=tasks.phase_id)='Spoken English'
+                       THEN 'English' ELSE 'Cyber Security' END)"""
+            )
+        if self.conn.execute("PRAGMA user_version").fetchone()[0] >= 3:
+            seed_v3(self.conn)
 
     def tree(self):
         return (
@@ -221,21 +264,28 @@ class Store:
         )
 
     def _next_position(self, table, phase_id=None, parent_id=None):
-        if table == "phases":
-            row = self.conn.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM phases")
+        if table in ("phases", "projects", "roadmaps", "categories"):
+            row = self.conn.execute(f"SELECT COALESCE(MAX(position), -1) + 1 FROM {table}")
         else:
             row = self.conn.execute(
-                "SELECT COALESCE(MAX(position), -1) + 1 FROM tasks WHERE phase_id=? AND parent_id IS ?",
+                "SELECT COALESCE(MAX(position), -1) + 1 FROM tasks WHERE phase_id IS ? AND parent_id IS ?",
                 (phase_id, parent_id),
             )
         return row.fetchone()[0]
 
     def save_phase(self, values, identifier=None):
         record = fields(values, PHASE_FIELDS)
+        for key, default in (("estimate_minutes",0), ("notes","")):
+            if key in values:
+                record[key] = duration(values[key], "Estimate") if key == "estimate_minutes" else values[key]
         with self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
             if identifier is None:
-                return self._insert("phases", dict(record, position=self._next_position("phases")))
+                roadmap = values.get("roadmap_id")
+                if roadmap is None and not values.get("project_id"):
+                    row = self.conn.execute("SELECT id FROM roadmaps ORDER BY position,id LIMIT 1").fetchone()
+                    roadmap = row[0] if row else None
+                return self._insert("phases", dict(record, roadmap_id=roadmap, project_id=values.get("project_id"), position=self._next_position("phases")))
             self.row("phases", identifier)
             self._update("phases", identifier, record)
             self._validate_all_schedules()
@@ -269,14 +319,42 @@ class Store:
         )
 
     def save_task(self, phase_id, parent_id, values, identifier=None):
+        from .reminders import parse_reminders, save_reminders
+
+        reminders = parse_reminders(values["reminder_text"]) if "reminder_text" in values else None
         record = fields(values, TASK_FIELDS)
+        plan = {key: values.get(key, default) for key, default in PLANNING_FIELDS.items()}
+        for key in ("scheduled_date", "repeat_until", "repeat_from"):
+            plan[key] = iso(plan[key], key.replace("_", " ").capitalize())
+        plan["due_time"] = clock(plan["due_time"])
+        if plan["due_time"] and not (record["due_date"] or record["recurring"]):
+            raise ValueError("Choose a deadline date before entering its time.")
+        plan["recurrence_rule"] = normalize_rule((plan["recurrence_rule"] or "Daily") if record["recurring"] else "")
+        plan["daily_priority"] = int(bool(plan["daily_priority"]))
+        record.update(plan)
         record["actual_on"] = (record["actual_on"] or self.today().isoformat()) if record["actual_minutes"] else ""
         with self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
-            self.row("phases", phase_id)
+            phase = self.row("phases", phase_id) if phase_id is not None else None
             depth = self._ancestor_depth(phase_id, parent_id, identifier)
             existing = self.row("tasks", identifier) if identifier is not None else None
             branch = self.subtree(identifier) if existing else []
+            parent = self.row("tasks", parent_id) if parent_id is not None else None
+            membership = {key: values.get(key, existing[key] if existing else None)
+                          for key in ("category_id", "project_id", "roadmap_id")}
+            if phase:
+                membership["roadmap_id"] = phase["roadmap_id"]
+                if phase["project_id"] is not None:
+                    membership["project_id"] = phase["project_id"]
+            if parent:
+                membership.update(project_id=parent["project_id"], roadmap_id=parent["roadmap_id"])
+                if membership["category_id"] is None:
+                    membership["category_id"] = parent["category_id"]
+                if parent["archived"] and not (existing and existing["archived"]):
+                    raise ValueError("Restore the parent task before adding active work beneath it.")
+            record.update(membership, updated_at=self.stamp())
+            if not existing:
+                record["created_at"] = record["updated_at"]
             if branch and depth + branch[-1]["level"] > 3:
                 raise ValueError("This move would exceed the four roadmap levels.")
             if record["recurring"] and len(branch) > 1:
@@ -296,15 +374,31 @@ class Store:
                 identifier = self._insert("tasks", record)
             else:
                 self._update("tasks", identifier, record)
-                if phase_id != existing["phase_id"]:
+                if any(record[key] != existing[key] for key in ("phase_id", "project_id", "roadmap_id")):
                     self.conn.executemany(
-                        "UPDATE tasks SET phase_id=? WHERE id=?",
-                        ((phase_id, child["id"]) for child in branch[1:]),
+                        "UPDATE tasks SET phase_id=?,project_id=?,roadmap_id=? WHERE id=?",
+                        ((phase_id, record["project_id"], record["roadmap_id"], child["id"]) for child in branch[1:]),
                     )
                 if parent_id != existing["parent_id"]:
                     self._reopen_empty_parent(existing["parent_id"])
+            for title in values.get("new_subtasks", []):
+                if record["recurring"] or depth == 3:
+                    raise ValueError("This task cannot contain subtasks at its current level.")
+                self._insert("tasks", dict(
+                    title=fields({"title": title}, TASK_FIELDS)["title"], phase_id=phase_id,
+                    parent_id=identifier, position=self._next_position("tasks", phase_id, identifier),
+                    created_at=self.stamp(), updated_at=self.stamp(), **membership,
+                ))
+            if reminders is not None:
+                save_reminders(self, identifier, reminders)
             self._validate_all_schedules()
             self._recalculate()
+            saved = self.row("tasks", identifier)
+            if len(branch) < 2 and not values.get("new_subtasks") and not record["recurring"]:
+                before = existing and existing["status"] == "Completed"
+                after = saved["status"] == "Completed"
+                if bool(before) != after:
+                    self._record_history(saved, "Completed" if after else "Reopened")
         return identifier
 
     def _validate_all_schedules(self):
@@ -313,7 +407,7 @@ class Store:
         settings = self.settings()
         for task in tasks:
             if task["recurring"]:
-                validate_schedule(task, by_id[task["phase_id"]], settings)
+                validate_schedule(task, by_id.get(task["phase_id"]), settings)
 
     def _completion_dates(self):
         dates = defaultdict(dict)
@@ -326,6 +420,7 @@ class Store:
         settings = self.settings()
         phase_by_id = {phase["id"]: phase for phase in phases}
         date_records = self._completion_dates()
+        overrides = self.occurrence_edits()
         children = defaultdict(list)
         for task in tasks:
             children[task["parent_id"]].append(task)
@@ -345,10 +440,12 @@ class Store:
                 else:
                     status, completed = "In Progress", ""
             else:
-                first, last = schedule(task, phase_by_id[task["phase_id"]], settings)
-                planned = (date.fromisoformat(last) - date.fromisoformat(first)).days + 1
-                done = [when for day, when in date_records[task["id"]].items() if first <= day <= last]
-                status = "Completed" if len(done) == planned else ("In Progress" if done else "Not Started")
+                first, last = schedule(task, phase_by_id.get(task["phase_id"]), settings)
+                days = set(occurrence_dates(task, first, last)) if last else set()
+                days -= {day for day, change in overrides[task["id"]].items() if change["cancelled"]}
+                done = [when for day, when in date_records[task["id"]].items() if not last or day in days]
+                status = ("Completed" if days and len(done) == len(days)
+                          else "In Progress" if done else "Not Started")
                 completed = max(done) if status == "Completed" else ""
             if (task["status"], task["completed_on"]) != (status, completed):
                 self._update("tasks", task["id"], dict(status=status, completed_on=completed))
@@ -356,6 +453,54 @@ class Store:
 
         for task in children[None]:
             visit(task)
+
+    def _record_history(self, task, event, occurrence=""):
+        change = self.occurrence_edits(task["id"])[task["id"]].get(occurrence, {})
+        self._insert("completion_history", dict(
+            task_id=task["id"], title=change.get("title") or task["title"], event=event,
+            occurrence_date=occurrence, recorded_at=self.stamp(),
+            due_date=change.get("due_date") or occurrence or task["due_date"],
+            due_time=change.get("due_time") or task["due_time"],
+        ))
+
+    def occurrence_edits(self, task_id=None):
+        edits = defaultdict(dict)
+        query = "SELECT * FROM occurrence_edits"
+        rows = self.rows(query) if task_id is None else self.rows(query + " WHERE task_id=?", (task_id,))
+        for row in rows:
+            edits[row["task_id"]][row["occurrence_date"]] = row
+        return edits
+
+    def save_occurrence(self, identifier, day, values):
+        day = iso(day, "Repeat date", required=True)
+        title = values.get("title", "").strip()
+        scheduled = iso(values.get("scheduled_date", ""), "Scheduled work date")
+        due = iso(values.get("due_date", ""), "Deadline")
+        hour = clock(values.get("due_time", ""))
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            task = self.row("tasks", identifier)
+            phase = self.row("phases", task["phase_id"]) if task["phase_id"] else None
+            if not task["recurring"] or not list(occurrence_dates(
+                task, *schedule(task, phase, self.settings()), day, day
+            )):
+                raise ValueError("Choose an occurrence within the task's repeat schedule.")
+            self.conn.execute(
+                """INSERT INTO occurrence_edits VALUES (?,?,?,?,?,?,?) ON CONFLICT(task_id,occurrence_date)
+                   DO UPDATE SET title=excluded.title,scheduled_date=excluded.scheduled_date,
+                   due_date=excluded.due_date,due_time=excluded.due_time,cancelled=excluded.cancelled""",
+                (identifier, day, title, scheduled, due, hour, int(bool(values.get("cancelled")))),
+            )
+            self._recalculate()
+
+    def archive_task(self, identifier, archive=True):
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            task = self.row("tasks", identifier)
+            if not archive and task["parent_id"] and self.row("tasks", task["parent_id"])["archived"]:
+                raise ValueError("Restore the parent task first.")
+            self.conn.executemany("UPDATE tasks SET archived=?,updated_at=? WHERE id=?",
+                                  ((int(archive), self.stamp(), item["id"]) for item in self.subtree(identifier)))
 
     def set_completed(self, identifier, completed, day=None):
         today = self.today().isoformat()
@@ -366,7 +511,6 @@ class Store:
             if not branch:
                 raise ValueError("This task no longer exists.")
             parent_ids = {row["parent_id"] for row in branch[1:]}
-            phase = self.row("phases", branch[0]["phase_id"])
             settings = self.settings()
             for task in branch:
                 if task["id"] in parent_ids:
@@ -374,35 +518,43 @@ class Store:
                         self._update("tasks", task["id"], dict(status="In Progress", completed_on=""))
                     continue
                 if task["recurring"]:
-                    first, last = schedule(task, phase, settings)
-                    if not (first <= occurrence <= last or self.conn.execute(
+                    phase = self.row("phases", task["phase_id"]) if task["phase_id"] else None
+                    if self.occurrence_edits(task["id"])[task["id"]].get(occurrence, {}).get("cancelled"):
+                        continue
+                    exists = self.conn.execute(
                         "SELECT 1 FROM recurring_completions WHERE task_id=? AND occurrence_date=?",
                         (task["id"], occurrence),
-                    ).fetchone()):
+                    ).fetchone()
+                    if not exists and not list(occurrence_dates(
+                        task, *schedule(task, phase, settings), occurrence, occurrence
+                    )):
+                        continue
+                    if bool(exists) == completed:
                         continue
                     if completed:
-                        self.conn.execute(
-                            "INSERT OR IGNORE INTO recurring_completions VALUES (?,?,?)",
-                            (task["id"], occurrence, today),
-                        )
+                        self.conn.execute("INSERT INTO recurring_completions VALUES (?,?,?)",
+                                          (task["id"], occurrence, today))
                     else:
-                        self.conn.execute(
-                            "DELETE FROM recurring_completions WHERE task_id=? AND occurrence_date=?",
-                            (task["id"], occurrence),
-                        )
-                elif completed and task["status"] != "Completed":
-                    self._update("tasks", task["id"], dict(status="Completed", completed_on=today))
-                elif not completed and task["status"] == "Completed":
-                    self._update("tasks", task["id"], dict(status="In Progress", completed_on=""))
+                        self.conn.execute("DELETE FROM recurring_completions WHERE task_id=? AND occurrence_date=?",
+                                          (task["id"], occurrence))
+                    self._record_history(task, "Completed" if completed else "Reopened", occurrence)
+                elif completed != (task["status"] == "Completed"):
+                    self._update("tasks", task["id"], dict(
+                        status="Completed" if completed else "In Progress",
+                        completed_on=today if completed else "", updated_at=self.stamp(),
+                    ))
+                    self._record_history(task, "Completed" if completed else "Reopened")
             self._recalculate()
 
     def delete(self, table, identifier):
-        if table not in ("phases", "tasks", "projects", "journal"):
+        if table not in ("phases", "tasks", "projects", "journal", "roadmaps", "categories"):
             raise ValueError("Unsupported item.")
         with self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
             item = self.row(table, identifier)
             self.conn.execute(f"DELETE FROM {table} WHERE id=?", (identifier,))
+            if table == "roadmaps" and self.settings()["original_roadmap_id"] == str(identifier):
+                self._set_settings({"original_roadmap_id": ""})
             if table == "tasks":
                 # The former parent is now a leaf if its final child was removed.
                 self._reopen_empty_parent(item["parent_id"])
@@ -418,16 +570,19 @@ class Store:
             )
 
     def reorder(self, table, identifier, offset):
-        if table not in ("phases", "tasks") or offset not in (-1, 1):
+        if table not in ("phases", "tasks", "projects", "roadmaps", "categories") or offset not in (-1, 1):
             raise ValueError("Unsupported move.")
         with self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
             item = self.row(table, identifier)
             if table == "phases":
-                siblings = self.rows("SELECT id FROM phases ORDER BY position, id")
+                siblings = self.rows("SELECT id FROM phases WHERE roadmap_id IS ? ORDER BY position,id",
+                                     (item["roadmap_id"],))
+            elif table != "tasks":
+                siblings = self.rows(f"SELECT id FROM {table} ORDER BY position, id")
             else:
                 siblings = self.rows(
-                    "SELECT id FROM tasks WHERE phase_id=? AND parent_id IS ? ORDER BY position, id",
+                    "SELECT id FROM tasks WHERE phase_id IS ? AND parent_id IS ? ORDER BY position, id",
                     (item["phase_id"], item["parent_id"]),
                 )
             ids = [row["id"] for row in siblings]
@@ -447,7 +602,8 @@ class Store:
             if not branch:
                 raise ValueError("This task no longer exists.")
             for task in branch:
-                record = {key: task[key] for key in TASK_FIELDS}
+                record = {key: task[key] for key in (*TASK_FIELDS, *PLANNING_FIELDS, "project_id", "category_id", "roadmap_id")}
+                record.update(created_at=self.stamp(), updated_at=self.stamp())
                 record.update(status="Not Started", completed_on="", actual_minutes=0, actual_on="")
                 if task["id"] == identifier:
                     record["title"] += " (copy)"
@@ -461,35 +617,66 @@ class Store:
         return mapping[identifier]
 
     def save_project(self, values, identifier=None):
-        return self._save_record("projects", fields(values, PROJECT_FIELDS), identifier)
+        import re
+        from .project_io import PROJECT_EXTRA
+        original = self.row("projects", identifier) if identifier else {}
+        record = fields(original | values, PROJECT_FIELDS | PROJECT_EXTRA)
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", record["color"]):
+            raise ValueError("Enter a project color in #RRGGBB format.")
+        record["category_id"] = values.get("category_id", original.get("category_id"))
+        record["updated_at"] = self.stamp()
+        if identifier is None:
+            record["created_at"] = record["updated_at"]
+        return self._save_record("projects", record, identifier)
 
     def save_journal(self, values, identifier=None):
-        return self._save_record("journal", fields(values, JOURNAL_FIELDS), identifier)
+        record = fields(values, JOURNAL_FIELDS)
+        for key in ("notes", "task_id", "project_id"):
+            if key in values:
+                record[key] = values[key]
+        return self._save_record("journal", record, identifier)
 
     def _save_record(self, table, record, identifier):
         with self.conn:
             if identifier is None:
+                if table == "projects":
+                    record["position"] = self._next_position("projects")
                 return self._insert(table, record)
             self.row(table, identifier)
             self._update(table, identifier, record)
         return identifier
 
-    def add_sessions(self, task_id, segments):
-        category = "General study"
+    def add_sessions(self, task_id, segments, *, project_id=None, category="", kind="Work", ranges=None):
         with self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
             if task_id is not None:
-                phase = self.conn.execute(
-                    "SELECT phases.title FROM tasks JOIN phases ON phases.id=tasks.phase_id WHERE tasks.id=?",
-                    (task_id,),
+                task = self.conn.execute(
+                    """SELECT COALESCE(c.title,p.title,'General work') AS category,
+                       COALESCE(t.project_id,(SELECT min(project_id) FROM effective_projects WHERE task_id=t.id)) AS project_id
+                       FROM tasks t LEFT JOIN phases p ON p.id=t.phase_id
+                       LEFT JOIN categories c ON c.id=t.category_id WHERE t.id=?""", (task_id,),
                 ).fetchone()
-                if phase:
-                    category = phase["title"]
+                if task:
+                    category = category or task["category"]
+                    project_id = project_id or task["project_id"]
                 else:
                     task_id = None
+            if project_id is not None and not self.conn.execute(
+                "SELECT 1 FROM projects WHERE id=?", (project_id,)
+            ).fetchone():
+                project_id = None
+            if not category and project_id is not None:
+                linked = self.conn.execute(
+                    "SELECT c.title FROM projects p JOIN categories c ON c.id=p.category_id WHERE p.id=?",
+                    (project_id,),
+                ).fetchone()
+                if linked:
+                    category = linked["title"]
             self.conn.executemany(
-                "INSERT INTO study_sessions (task_id,day,seconds,category) VALUES (?,?,?,?)",
-                ((task_id, day, seconds, category) for day, seconds in segments.items() if seconds > 0),
+                """INSERT INTO study_sessions(task_id,day,seconds,category,project_id,kind,started_at,ended_at)
+                   VALUES (?,?,?,?,?,?,?,?)""",
+                ((task_id, day, seconds, category or "General work", project_id, kind,
+                  *(ranges or {}).get(day, ("", ""))) for day, seconds in segments.items() if seconds > 0),
             )
 
     def save_settings(self, values, shift=False):
@@ -497,19 +684,31 @@ class Store:
         end = iso(values["roadmap_deadline"], "Roadmap deadline", required=True)
         if end < start:
             raise ValueError("Roadmap deadline must be on or after the start date.")
-        target = duration(values["daily_target"], "Daily target (minutes)", 300, 360)
+        target = duration(values["daily_target"], "Daily target (minutes)", 0, 1440)
         size = duration(values["font_size"], "Font size", 11, 22)
         if values["theme"] not in ("Dark", "Light") or values["default_priority"] not in PRIORITIES:
             raise ValueError("Select a valid theme and priority.")
+        extras = {key: values[key] for key in (
+            "timezone", "desktop_reminders", "tray", "start_with_windows",
+            "background_reminders", "deadline_rules", "dashboard_sections",
+        ) if key in values}
+        if "timezone" in extras:
+            preferred_zone(extras["timezone"])
+        if "deadline_rules" in extras:
+            deadline_rules(extras["deadline_rules"])
         with self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
             old = self.settings()
-            if shift:
+            base_roadmap = old.get("original_roadmap_id")
+            if shift and base_roadmap:
                 delta = date.fromisoformat(start) - date.fromisoformat(old["roadmap_start"])
                 for table in ("phases", "tasks"):
-                    for row in self.rows(f"SELECT * FROM {table}"):
+                    for row in self.rows(f"SELECT * FROM {table} WHERE roadmap_id=?", (base_roadmap,)):
                         dates = {}
-                        for key in ("start_date", "due_date"):
+                        keys = ("start_date", "due_date") if table == "phases" else (
+                            "start_date", "due_date", "scheduled_date", "repeat_from", "repeat_until"
+                        )
+                        for key in keys:
                             if row[key]:
                                 try:
                                     new_date = (date.fromisoformat(row[key]) + delta).isoformat()
@@ -520,11 +719,16 @@ class Store:
                             dates["due_date"] = end
                         if dates:
                             self._update(table, row["id"], dates)
+            if (base_roadmap and (start, end) != (old["roadmap_start"], old["roadmap_deadline"])
+                    and self.conn.execute("SELECT 1 FROM roadmaps WHERE id=?", (base_roadmap,)).fetchone()):
+                self._update("roadmaps", base_roadmap, dict(start_date=start, due_date=end))
             self._set_settings(dict(
                 display_name=values["display_name"].strip(), roadmap_start=start,
                 roadmap_deadline=end, daily_target=target, theme=values["theme"], font_size=size,
                 default_priority=values["default_priority"], notifications=int(bool(values["notifications"])),
                 backup_location=values["backup_location"].strip() or old["backup_location"],
             ))
+            self._set_settings(extras)
             self._validate_all_schedules()
             self._recalculate()
+        self.reload_timezone()

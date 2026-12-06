@@ -5,24 +5,70 @@ from tkinter import ttk
 
 import customtkinter as ctk
 
-BG = ("#EDF2F8", "#0B0F19")
-CARD = ("#FFFFFF", "#131B2A")
-FIELD = ("#F3F6FA", "#0F1623")
-BORDER = ("#D5DFED", "#26364D")
-TEXT = ("#18283D", "#E2E8F0")
-MUTED = ("#486077", "#94A3B8")
-ACCENT = ("#00739D", "#00BFFF")
-PRIMARY = ("#006786", "#00BFFF")
-ON_PRIMARY = ("#FFFFFF", "#06151E")
-SELECTED = ("#D4ECF7", "#143047")
+SIDEBAR = ["#EEEAE1", "#141414"]
+BG = ["#F3F0E8", "#101010"]
+CARD = ["#FFFFFF", "#1B1B1B"]
+FIELD = ["#F3F0E8", "#222222"]
+BORDER = ["#E0DDD5", "#303030"]
+TEXT = ["#171717", "#F5F2E9"]
+MUTED = ["#666666", "#A0A0A0"]
+ACCENT = ["#AA3D0B", "#FF7139"]
+PRIMARY = ["#F97316", "#FF7139"]
+ON_PRIMARY = ["#171717", "#171717"]
+SELECTED = ["#F0DED0", "#37251D"]
 SUCCESS = ("#117333", "#22C55E")
-WARNING = ("#945900", "#F59E0B")
+WARNING = ("#945900", "#EAB308")
 ERROR = ("#B82424", "#EF4444")
+PALETTE = {key: value for key, value in (
+    ("background", BG), ("sidebar", SIDEBAR), ("card", CARD), ("field", FIELD),
+    ("border", BORDER), ("text", TEXT), ("muted", MUTED), ("accent", PRIMARY),
+)}
+DEFAULT_PALETTE = {key: value.copy() for key, value in PALETTE.items()}
+
+
+def apply_palette(encoded):
+    import json
+    import re
+
+    custom = json.loads(encoded or "{}")
+    if not isinstance(custom, dict):
+        raise ValueError("Theme colors must be grouped by Dark or Light.")
+    for mode, values in custom.items():
+        if mode not in ("Light", "Dark") or not isinstance(values, dict):
+            raise ValueError("Choose a supported theme mode.")
+        if any(key not in PALETTE or not re.fullmatch(r"#[0-9a-fA-F]{6}", value)
+               for key, value in values.items()):
+            raise ValueError("Enter theme colors as #RRGGBB.")
+    for key, value in PALETTE.items():
+        value[:] = [custom.get(mode, {}).get(key, DEFAULT_PALETTE[key][index])
+                    for index, mode in enumerate(("Light", "Dark"))]
+    ACCENT[:] = [custom.get("Light", {}).get("accent", "#AA3D0B"), PRIMARY[1]]
+
+
 PRIORITY_COLORS = {"Critical": ERROR, "High": WARNING, "Medium": ACCENT, "Low": MUTED}
 
 
 def color(pair):
     return pair[1] if ctk.get_appearance_mode() == "Dark" else pair[0]
+
+
+def readable_color(value):
+    background = color(CARD)
+    foreground = tuple(int(value[index:index + 2], 16) / 255 for index in (1, 3, 5))
+    backdrop = tuple(int(background[index:index + 2], 16) / 255 for index in (1, 3, 5))
+
+    def luminance(rgb):
+        return sum(weight * (part / 12.92 if part < 0.04045 else ((part + 0.055) / 1.055) ** 2.4)
+                   for weight, part in zip((0.2126, 0.7152, 0.0722), rgb))
+
+    base = luminance(backdrop)
+    target = 1 if base < 0.3 else 0
+    for step in range(11):
+        mixed = tuple(channel + (target - channel) * step / 10 for channel in foreground)
+        ink = luminance(mixed)
+        if (max(ink, base) + 0.05) / (min(ink, base) + 0.05) >= 4.5:
+            return "#" + "".join(f"{round(part * 255):02X}" for part in mixed)
+    return color(TEXT)
 
 
 def card(parent):
@@ -36,7 +82,7 @@ def label(app, parent, text, *, kind="body", tone=TEXT, **kwargs):
 def button(app, parent, text, command, *, primary=False, width=80, **kwargs):
     return ctk.CTkButton(
         parent, text=text, command=command, font=app.fonts["small"], width=width,
-        fg_color=PRIMARY if primary else FIELD, hover_color=("#087C9E", "#26C8FC") if primary else SELECTED,
+        fg_color=PRIMARY if primary else FIELD, hover_color=("#FFA364", "#FF955F") if primary else SELECTED,
         text_color=ON_PRIMARY if primary else TEXT, height=32, corner_radius=8, **kwargs,
     )
 
@@ -52,13 +98,14 @@ def entry(app, parent, value="", width=160, placeholder=""):
 
 
 def option(app, parent, values, value=None, command=None, width=135):
+    choices = list(values)
     widget = ctk.CTkOptionMenu(
-        parent, values=list(values), command=command, font=app.fonts["small"],
+        parent, values=choices, command=command, font=app.fonts["small"],
         dropdown_font=app.fonts["small"], width=width, height=32,
         fg_color=FIELD, button_color=BORDER, button_hover_color=SELECTED,
         text_color=TEXT, dropdown_fg_color=CARD, dropdown_text_color=TEXT,
     )
-    widget.set(value if value is not None else values[0])
+    widget.set(value if value in choices else choices[0])
     return widget
 
 
@@ -92,9 +139,10 @@ def configure_table_style(app):
     style = ttk.Style(app)
     style.theme_use("clam")
     size = int(app.store.settings()["font_size"])
+    spacing = 10 if app.store.settings().get("density") == "Compact" else 15
     style.configure(
         "Mission.Treeview", background=color(CARD), fieldbackground=color(CARD),
-        foreground=color(TEXT), rowheight=max(30, size + 15), font=("Segoe UI", size - 1),
+        foreground=color(TEXT), rowheight=max(25, size + spacing), font=("Segoe UI", size - 1),
         borderwidth=0, relief="flat",
     )
     style.map("Mission.Treeview", background=[("selected", color(SELECTED))],
@@ -152,9 +200,10 @@ class Form(ctk.CTkToplevel):
         button(app, footer, save_text, self.save, primary=True).pack(side="right", padx=(8, 0))
         button(app, footer, "Cancel", self.destroy).pack(side="right")
         self.bind("<Escape>", lambda _event: self.destroy())
-        self.after(20, self.activate)
+        self.activate_job = self.after(20, self.activate)
 
     def activate(self):
+        self.activate_job = None
         self.grab_set()
         first = next(iter(self.inputs.values()), None)
         if isinstance(first, (ctk.CTkEntry, ctk.CTkTextbox)):
@@ -162,7 +211,13 @@ class Form(ctk.CTkToplevel):
         else:
             self.focus_set()
 
-    def add(self, key, caption, value="", *, choices=None, multiline=False, check=False, command=None):
+    def destroy(self):
+        if self.activate_job is not None:
+            self.after_cancel(self.activate_job)
+            self.activate_job = None
+        super().destroy()
+
+    def add(self, key, caption, value="", *, choices=None, multiline=False, check=False, command=None, date_picker=False):
         if check:
             var = tk.BooleanVar(value=bool(value))
             widget = ctk.CTkCheckBox(
@@ -173,7 +228,11 @@ class Form(ctk.CTkToplevel):
             self.inputs[key] = var
             return widget
         label(self.app, self.body, caption, kind="small", tone=MUTED).pack(anchor="w", pady=(7, 1))
-        if choices is not None:
+        if date_picker:
+            from .dates_ui import DateField
+
+            widget = DateField(self.app, self.body, value)
+        elif choices is not None:
             widget = option(self.app, self.body, choices, value, command)
         elif multiline:
             widget = ctk.CTkTextbox(

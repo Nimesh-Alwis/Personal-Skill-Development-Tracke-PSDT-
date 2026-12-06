@@ -1,0 +1,27 @@
+{
+  "format": "asura-project",
+  "version": 1,
+  "project": {
+    "title": "University assignment"
+  },
+  "phases": [
+    {
+      "title": "Research",
+      "tasks": [
+        {
+          "title": "Find sources",
+          "children": [
+            {
+              "title": "Read a course resource",
+              "status": "Not Started",
+              "due_date": "2027-01-15",
+              "estimate_minutes": "30"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "tasks": [],
+  "warnings": []
+}

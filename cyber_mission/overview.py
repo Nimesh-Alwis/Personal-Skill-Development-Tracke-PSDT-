@@ -11,7 +11,7 @@ from matplotlib.ticker import MaxNLocator
 
 from .progress import percent, report, weekly
 from .store import DAY
-from .widgets import ACCENT, BORDER, CARD, ERROR, MUTED, SUCCESS, TEXT, WARNING, button, card, color, entry, label
+from .widgets import ACCENT, BORDER, CARD, ERROR, MUTED, SUCCESS, TEXT, WARNING, button, card, color, entry, label, option
 
 
 def metric(app, parent, caption, value, tone=TEXT, detail=""):
@@ -169,74 +169,22 @@ def planned_vs_done(axis, planned, completed):
     axis.legend(loc="upper left", frameon=False, fontsize=8, labelcolor=color(TEXT))
 
 
-def short_list(app, parent, title, items, note, empty_text, destination):
-    frame = section(app, parent, title)
-    for row in items[:5]:
-        display = label(app, frame, row["title"], kind="small", justify="left", anchor="w")
-        display.pack(fill="x", padx=15, pady=(4, 0))
-        display.bind("<Configure>", lambda event, widget=display: widget.configure(wraplength=max(100, event.width)))
-        label(app, frame, note(row), kind="small", tone=MUTED).pack(anchor="w", padx=15)
-    if not items:
-        label(app, frame, empty_text, kind="small", tone=MUTED).pack(anchor="w", padx=15, pady=7)
-    button(app, frame, "View tasks", lambda: app.show(destination)).pack(anchor="w", padx=15, pady=(9, 11))
-    return frame
-
-
-class Dashboard:
-    def __init__(self, app, parent):
-        self.app = app
-        self.scroll = app.scroll_page(parent)
-        self.refresh()
-
-    def refresh(self, **_ignored):
-        app = self.app
-        p = self.scroll
-        for child in p.winfo_children():
-            child.destroy()
-        for column in range(4):
-            p.columnconfigure(column, weight=1, uniform="dashboard")
-        data = report(app.store)
-        counts = data["totals"]
-        today = app.store.today()
-        hours = data["seconds_by_day"][today.isoformat()] / 3600
-        target = int(app.store.settings()["daily_target"]) / 60
-        metrics = (
-            ("Overall completion", f'{percent(counts["Completed"], counts["total"]):.1f}%', ACCENT, ""),
-            ("Total tasks", counts["total"], TEXT, ""),
-            ("Completed", counts["Completed"], SUCCESS, ""),
-            ("Days remaining", data["days_remaining"], TEXT, ""),
-            ("Pending", counts["Not Started"] + counts["On Hold"], TEXT, ""),
-            ("In progress", counts["In Progress"], WARNING, ""),
-            ("Overdue", counts["overdue"], ERROR, ""),
-            ("Today’s study", f"{hours:.2f} h", ACCENT, f"{target:g} h daily target"),
-        )
-        for index, (caption, value, tone, detail) in enumerate(metrics):
-            metric(app, p, caption, value, tone, detail).grid(
-                row=index // 4, column=index % 4, sticky="nsew", padx=5, pady=5,
-            )
-        current = section(app, p, "Current phase")
-        current.grid(row=2, column=0, columnspan=4, sticky="ew", padx=5, pady=5)
-        label(app, current, data["current_phase"], tone=ACCENT).pack(anchor="w", padx=15)
-        total_hours = sum(data["seconds_by_day"].values()) / 3600
-        label(app, current, f"{total_hours:.2f} total study hours", kind="small", tone=MUTED).pack(
-            anchor="w", padx=15, pady=(2, 10),
-        )
-        phase_bars(app, p, data).grid(row=3, column=0, columnspan=2, sticky="nsew", padx=5, pady=5)
-        chart(app, p, "Weekly completions", lambda axis: weekly_draw(axis, data["completed_by_day"], today)).grid(
-            row=3, column=2, columnspan=2, sticky="nsew", padx=5, pady=5,
-        )
-        short_list(app, p, "Today’s tasks", data["today_tasks"], lambda unit: unit["status"],
-                   "No tasks scheduled today", "Today’s Tasks").grid(
-                       row=4, column=0, columnspan=2, sticky="nsew", padx=5, pady=5,
-                   )
-        short_list(app, p, "Upcoming deadlines", data["upcoming"], lambda unit: unit["due"],
-                   "No upcoming deadlines", "All Tasks").grid(
-                       row=4, column=2, columnspan=2, sticky="nsew", padx=5, pady=5,
-                   )
-        short_list(app, p, "Recently completed", data["recent"], lambda unit: unit["completed_on"],
-                   "No completions yet", "All Tasks").grid(
-                       row=5, column=0, columnspan=4, sticky="ew", padx=5, pady=5,
-                   )
+def completion_breakdown(axis, groups):
+    if not groups:
+        empty(axis, "No tasks in this period")
+        return
+    ordered = sorted(groups.items(), key=lambda item: item[1]["total"], reverse=True)
+    if len(ordered) > 6:
+        ordered = [*ordered[:5], ("Other groups", sum((counts for _, counts in ordered[5:]), Counter()))]
+    ordered.reverse()
+    positions = range(len(ordered))
+    names = [name if len(name) <= 24 else name[:22] + "..." for name, _ in ordered]
+    axis.barh(positions, [100] * len(ordered), color=color(BORDER))
+    axis.barh(positions, [percent(counts["Completed"], counts["total"]) for _, counts in ordered],
+              color=color(ACCENT))
+    axis.set_yticks(positions, names)
+    axis.set_xlim(0, 100)
+    axis.set_xlabel("Completion (%)", color=color(MUTED), fontsize=8)
 
 
 class Analytics:
@@ -253,6 +201,9 @@ class Analytics:
         self.last.pack(side="left", padx=(0, 8))
         button(app, filters, "Apply", lambda: app.action(self.refresh, refresh=False), primary=True).pack(side="left")
         button(app, filters, "Clear", self.clear).pack(side="left", padx=6)
+        self.scope = option(app, filters, ("Active workspace","Historical all projects"), width=150,
+                            command=lambda _c: self.refresh())
+        self.scope.pack(side="left")
         self.scroll = app.scroll_page(parent, row=1)
         self.refresh()
 
@@ -263,7 +214,7 @@ class Analytics:
 
     def refresh(self, **_ignored):
         app, p = self.app, self.scroll
-        stats = report(app.store, self.first.get().strip(), self.last.get().strip())
+        stats = report(app.store, self.first.get().strip(), self.last.get().strip(), active=self.scope.get()=="Active workspace")
         for child in p.winfo_children():
             child.destroy()
         for index in range(2):
@@ -278,6 +229,19 @@ class Analytics:
             row=1, column=0, sticky="nsew", padx=5, pady=5,
         )
         phase_bars(app, p, stats).grid(row=1, column=1, sticky="nsew", padx=5, pady=5)
+        timely, dated = stats["on_time"]
+        repeats_done, repeats_planned = stats["repeats"]
+        average = stats["average_days"]
+        readings = (
+            ("On-time completion", f"{percent(timely, dated):.0f}%" if dated else "No dated completions"),
+            ("Average completion time", f"{average:.1f} days" if average is not None else "No timed history"),
+            ("Recurring consistency", f"{repeats_done}/{repeats_planned} occurrences"),
+            ("Estimated vs. actual study", f'{stats["estimated_minutes"] / 60:.1f} h / '
+             f'{sum(stats["seconds_by_day"].values()) / 3600:.1f} h'),
+        )
+        for index, (heading, value) in enumerate(readings):
+            metric(app, p, heading, value).grid(row=2 + index // 2, column=index % 2,
+                                                sticky="nsew", padx=5, pady=5)
         charts = (
             ("Tasks completed by day", lambda axis: timeline(axis, stats["completed_by_day"], "Tasks", bar=True)),
             ("Weekly completed tasks", lambda axis: weekly_draw(axis, stats["completed_by_day"])),
@@ -286,9 +250,11 @@ class Analytics:
                 axis, Counter({day: seconds / 3600 for day, seconds in stats["seconds_by_day"].items()}), "Hours")),
             ("Completed vs. planned", lambda axis: planned_vs_done(
                 axis, stats["planned_by_day"], stats["completed_by_day"])),
+            *((f"Completion by {kind}", lambda axis, data=counts: completion_breakdown(axis, data))
+              for kind, counts in stats["breakdown"].items()),
         )
         for index, (title, draw) in enumerate(charts):
             chart(app, p, title, draw).grid(
-                row=2 + index // 2, column=index % 2, columnspan=2 if index == 4 else 1,
+                row=4 + index // 2, column=index % 2,
                 sticky="nsew", padx=5, pady=5,
             )

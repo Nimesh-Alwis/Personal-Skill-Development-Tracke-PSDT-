@@ -36,7 +36,7 @@ class TrackerTests(unittest.TestCase):
         totals = report(self.db)["totals"]
         self.assertEqual((totals["total"], totals["Completed"]), (625, 0))
         self.assertEqual(report(self.db)["days_remaining"], 35)
-        self.assertEqual(len(self.db.rows("SELECT * FROM projects")), 8)
+        self.assertEqual(len(self.db.rows("SELECT * FROM projects")), 9)
 
         leaf = next(task for task in tasks if task["id"] not in parents and not task["recurring"])
         self.db.set_completed(leaf["id"], True)
@@ -140,7 +140,7 @@ class TrackerTests(unittest.TestCase):
         phase = self.empty_tree()
         task = self.db.save_task(phase, None, {"title": "Study"})
         seconds = 0
-        start = datetime(2026, 12, 5, 23, 55).timestamp()
+        start = datetime(2026, 12, 5, 23, 55, tzinfo=self.db._zone).timestamp()
         timer = StudyTimer(self.db, clock=lambda: seconds, wall=lambda: start + seconds)
         timer.start(task, focus_minutes=25)
         seconds = 120
