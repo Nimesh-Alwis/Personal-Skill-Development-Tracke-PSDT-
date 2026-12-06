@@ -92,12 +92,12 @@ def snapshot(conn, destination):
     return destination
 
 
-def seed_metadata(conn):
+def seed_metadata(conn, *, seed_roadmap=True):
     conn.executemany("INSERT OR IGNORE INTO settings VALUES (?,?)", SETTINGS.items())
     conn.executemany("INSERT OR IGNORE INTO categories(title,icon,color,position) VALUES (?,?,?,?)",
                      ((*item, index) for index, item in enumerate(CATEGORIES)))
     settings = dict(conn.execute("SELECT key,value FROM settings"))
-    if settings.get("roadmap_start") and not conn.execute("SELECT 1 FROM roadmaps LIMIT 1").fetchone():
+    if seed_roadmap and settings.get("roadmap_start") and not conn.execute("SELECT 1 FROM roadmaps LIMIT 1").fetchone():
         identifier = conn.execute(
             "INSERT INTO roadmaps(title,start_date,due_date) VALUES (?,?,?)",
             ("Five-week cybersecurity roadmap", settings["roadmap_start"], settings["roadmap_deadline"]),
@@ -106,7 +106,7 @@ def seed_metadata(conn):
         conn.execute("UPDATE settings SET value=? WHERE key='original_roadmap_id'", (str(identifier),))
 
 
-def migrate_v1(conn, path=None):
+def migrate_v1(conn, path=None, *, seed_roadmap=True):
     if path is not None:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         snapshot(conn, Path(path).parent / "backups" / f"before-v2-{stamp}.sqlite3")
@@ -132,7 +132,7 @@ def migrate_v1(conn, path=None):
             conn.execute("CREATE INDEX tasks_tree ON tasks(phase_id,parent_id,position)")
             for column in ("due_date", "scheduled_date", "status", "category_id", "project_id", "roadmap_id"):
                 conn.execute(f"CREATE INDEX tasks_{column} ON tasks({column})")
-            seed_metadata(conn)
+            seed_metadata(conn, seed_roadmap=seed_roadmap)
             settings = dict(conn.execute("SELECT key,value FROM settings"))
             conn.execute(
                 """UPDATE tasks SET recurrence_rule=CASE WHEN recurring=1 THEN 'Daily' ELSE '' END,

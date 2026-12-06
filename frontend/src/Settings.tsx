@@ -1,3 +1,4 @@
+import { copyright, fullName, productName, publisher, version } from './branding';
 import { useState } from 'react';
 import { Archive, Bell, Download, Monitor, Moon, Palette, Save, Sun, Upload } from 'lucide-react';
 import { call, dayLabel, minutes, type Workspace } from './data';
@@ -10,11 +11,12 @@ const colors={background:'#111110',sidebar:'#171614',card:'#1d1b19',field:'#2320
 export function SettingsPage({data,mutate}:{data:Workspace;mutate:Mutate}) {
   const settings=data.settings;
   const [restore,setRestore]=useState<{summary:string;token:string}|null>(null);
+  const [about,setAbout]=useState(false);
   let customization:Record<string,Record<string,string>>={};
   try{customization=JSON.parse(settings.custom_palette||'{}');}catch{}
   const activeTheme=settings.theme==='Light'?'Light':'Dark';
   const selected=customization[activeTheme]||{};
-  return <><Heading title="Settings"/>
+  return <><Heading title="Settings" action={<Button onClick={()=>setAbout(true)}>About {productName}</Button>}/>
     <div className="settings-grid">
       <section className="surface settings-panel"><h2><Palette size={20}/> Appearance</h2>
         <div className="row-actions">{[['Dark',Moon],['Light',Sun]].map(([theme,Icon])=>{
@@ -32,7 +34,7 @@ export function SettingsPage({data,mutate}:{data:Workspace;mutate:Mutate}) {
       </section>
       <section className="surface settings-panel"><h2><Monitor size={20}/> Workspace</h2>
         <form onSubmit={async event=>{const values=read(event);await mutate('settings',{values},'Workspace preferences saved');}}>
-          <Field label="Workspace name"><input name="display_name" placeholder="ASURA" defaultValue={settings.display_name}/></Field>
+          <Field label="Workspace name"><input name="display_name" placeholder={productName} defaultValue={settings.display_name}/></Field>
           <Field label="Time zone"><input name="timezone" defaultValue={settings.timezone} required/></Field>
           <Field label="Font size"><input name="font_size" type="number" min="11" max="22" defaultValue={settings.font_size}/></Field>
           <Field label="Default priority"><select name="default_priority" defaultValue={settings.default_priority}>{['Critical','High','Medium','Low'].map(priority=><option key={priority}>{priority}</option>)}</select></Field>
@@ -47,6 +49,21 @@ export function SettingsPage({data,mutate}:{data:Workspace;mutate:Mutate}) {
           <Button type="submit">Save notifications</Button>
         </form>
       </section>
+      <section className="surface settings-panel"><h2><Monitor size={20}/> Windows integration</h2>
+        <form onSubmit={async event=>{
+          const values=read(event);
+          const flags=['tray','minimize_to_tray','track_in_tray','start_with_windows'];
+          await mutate('settings',{values:Object.fromEntries(flags.map(key=>[key,values[key]?'1':'0']))},'Windows preferences saved');
+        }}>
+          {([['tray','Keep Toodle running in the system tray after closing the window'],
+            ['minimize_to_tray','Hide minimized windows in the tray'],
+            ['track_in_tray','Keep the timer running in the tray'],
+            ['start_with_windows','Launch Toodle when I sign in']] as const).map(([key,label])=>
+            <label className="check-label" key={key}><input type="checkbox" name={key} defaultChecked={settings[key]==='1'}/>{label}</label>
+          )}
+          <Button type="submit">Save Windows preferences</Button>
+        </form>
+      </section>
       <section className="surface settings-panel"><h2><Archive size={20}/> Data & backups</h2>
         <div className="row-actions">
           <Button onClick={()=>void mutate('file',{action:'backup'})}><Download size={16}/> SQLite backup</Button>
@@ -57,6 +74,10 @@ export function SettingsPage({data,mutate}:{data:Workspace;mutate:Mutate}) {
         </div>
       </section>
     </div>
+    {about&&<Modal title={`About ${productName}`} onClose={()=>setAbout(false)}><div className="form-body">
+      <h3>{fullName}</h3><p>Version {version}</p><p>Personal Productivity &amp; Task Management Application</p>
+      <p>Published and developed by {publisher}</p><p>{copyright}</p>
+    </div></Modal>}
     {restore&&<Confirm title="Restore workspace?" onClose={()=>setRestore(null)} action={async()=>{await mutate('restore',{token:restore.token},'Workspace restored');setRestore(null);}}>
       <p className="whitespace-pre-wrap">{restore.summary}</p><p>A safety backup will be created before restoring.</p>
     </Confirm>}

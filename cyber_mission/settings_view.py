@@ -87,7 +87,7 @@ class Settings:
             ("Appearance and startup", self.appearance),
             ("Work capacity", lambda: capacity_dialog(app)),
             ("Backup schedule and history", self.backup_settings),
-            ("Export calendar agenda", lambda: app.save_file("Export agenda", "asura-agenda.csv", ".csv",
+            ("Export calendar agenda", lambda: app.save_file("Export agenda", "toodle-agenda.csv", ".csv",
                                                               lambda p: export_agenda(self.store, p))),
             ("Export all projects JSON", self.export_all),
             ("Import project or template", lambda: open_wizard(app)),
@@ -131,14 +131,14 @@ class Settings:
         if path:
             def confirm():
                 summary = transfer.backup_summary(self.store, path)
-                if messagebox.askyesno("Restore preview", summary + "\n\nReplace current data? ASURA will back it up first.",
+                if messagebox.askyesno("Restore preview", summary + "\n\nReplace current data? Toodle will back it up first.",
                                       parent=self.app):
                     self.replace_data(lambda: transfer.restore(self.store, path), "Database restored")
             self.app.action(confirm, refresh=False)
 
     def reset(self):
         if messagebox.askyesno(
-            "Reset ASURA", "Delete saved progress, projects, journal entries, and settings, and load the original roadmap? A backup will be saved first.",
+            "Reset Toodle", "Delete saved progress, projects, journal entries, and settings, and load the original roadmap? A backup will be saved first.",
             parent=self.app,
         ):
             self.replace_data(lambda: transfer.reset(self.store), "Database reset")
@@ -270,7 +270,7 @@ class Settings:
         button(self.app, form.body, "Restore default colors", reset, width=140).pack(anchor="w", pady=4)
         button(self.app, form.body, "Import theme JSON", import_theme, width=125).pack(anchor="w", pady=4)
         button(self.app, form.body, "Export saved theme", lambda: self.app.save_file(
-            "Export theme", "asura-theme.json", ".json",
+            "Export theme", "toodle-theme.json", ".json",
             lambda p: Path(p).write_text(settings["custom_palette"] or "{}", encoding="utf-8")
         ), width=125).pack(anchor="w", pady=4)
 
@@ -283,7 +283,7 @@ class Settings:
                                           "backup_retention": keep})
             self.app.after(100, self.app.check_backup)
         form = Form(self.app, "Backup schedule and history", submit)
-        form.add("automatic_backups", "Create one backup per day when ASURA runs",
+        form.add("automatic_backups", "Create one backup per day when Toodle runs",
                  settings["automatic_backups"]=="1", check=True)
         form.add("backup_retention", "Automatic backups to keep", settings["backup_retention"])
         folder = Path(settings["backup_location"]).expanduser()
@@ -296,4 +296,4 @@ class Settings:
             documents = [project_document(self.store,row["id"]) for row in self.store.rows("SELECT id FROM projects ORDER BY position,id")]
             Path(path).write_text(json.dumps({"format":"asura-project-library","version":1,"projects":documents},
                                              ensure_ascii=False,indent=2),encoding="utf-8")
-        self.app.save_file("Export projects", "asura-projects.json", ".json", write)
+        self.app.save_file("Export projects", "toodle-projects.json", ".json", write)

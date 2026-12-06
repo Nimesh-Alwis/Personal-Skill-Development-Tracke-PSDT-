@@ -44,7 +44,7 @@ declare global { interface Window { pywebview?: { api: { call: (name:string, arg
 export function ready() {
   if (typeof window.pywebview?.api?.call === 'function') return Promise.resolve();
   return new Promise<void>((resolve, reject) => {
-    const timeout = window.setTimeout(() => reject(new Error('Open ASURA from its desktop launcher.')), 12000);
+    const timeout = window.setTimeout(() => reject(new Error('Open Toodle from its desktop launcher.')), 12000);
     window.addEventListener('pywebviewready', () => {window.clearTimeout(timeout); resolve();}, {once:true});
   });
 }

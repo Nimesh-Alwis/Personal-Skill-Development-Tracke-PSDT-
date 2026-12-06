@@ -1,3 +1,4 @@
+import { tagline } from './branding';
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { Activity, ArrowDown, ArrowDownRight, ArrowRight, ArrowUp, ArrowUpRight, CalendarDays, ChartNoAxesColumn, ChevronLeft, ChevronRight, Clock3, Flame, Focus, FolderKanban, GripVertical, ListTodo, Pause, Play, Plus, RefreshCw, SlidersHorizontal, Square, Target, VolumeX } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -161,7 +162,7 @@ export default function Dashboard({data,timer,go,onTask,toggle,onTimer,persist,o
   };
   return <>
     <header className="dashboard-hero"><div className="min-w-0"><p className="date-line"><CalendarDays size={15}/>{dayLabel(data.today,{weekday:'long',month:'long',day:'numeric',year:'numeric'})}</p>
-      <h1>Command Center<span>.</span></h1></div>
+      <h1>{tagline.slice(0,-1)}<span>.</span></h1></div>
       <FeaturedQuote quotes={quotes}/>
       <Button className="primary hero-add" onClick={()=>onTask()}><Plus size={19}/> Quick add task <kbd>Ctrl N</kbd></Button>
     </header>

@@ -1,4 +1,4 @@
-"""Data and actions exposed to the local ASURA desktop frontend."""
+"""Data and actions exposed to the local Toodle desktop frontend."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 import json
@@ -8,24 +8,27 @@ from uuid import uuid4
 
 from . import reminders, transfer
 from .agenda import calendar_items, deadlines, instances, sort_tasks, task_lists
+from .branding import TITLE
 from .planning import clock, deadline_rules
 from .progress import report
 from .project_io import import_project, markdown_project, project_document, read_project, undo_import, validated
 from .store import Store, duration, iso
 from .timer import StudyTimer
+from .tray import startup
 from .undo import apply_change, read_branch
 from .visibility import planned_blocks, project_ids, set_muted
 from .work import daily_target, save_manual, save_week, set_override, time_totals, week_target
+from .workspace import open_workspace
 
 
 class DesktopAPI:
     def __init__(self, path=None):
-        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="asura-database")
+        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="toodle-database")
         self._worker.submit(self._open, path).result()
         self._window = None
 
     def _open(self, path):
-        self._store = Store(path)
+        self._store = Store(path) if path is not None else open_workspace()
         self._timer = StudyTimer(self._store)
         self._undo = []
         self._redo = []
@@ -64,7 +67,7 @@ class DesktopAPI:
                     raise ValueError("This action is unavailable.")
                 result = self._worker.submit(handler, **(payload or {})).result()
             if operation == "workspace" and self._window is not None:
-                title = result["settings"]["display_name"].strip() or "ASURA"
+                title = result["settings"]["display_name"].strip() or TITLE
                 if self._window.title != title:
                     self._window.title = title
             return {"data": result}
@@ -74,6 +77,9 @@ class DesktopAPI:
     @property
     def _db(self):
         return self._store
+
+    def _db_settings(self):
+        return self._db.settings()
 
     def _paint(self, rows):
         paint = deadlines(self._db)
@@ -316,7 +322,8 @@ class DesktopAPI:
             combined["notifications"] = combined["notifications"] == "1"
             db.save_settings(combined)
         allowed = ("react_dashboard_layout", "react_reduced_motion", "custom_palette", "desktop_reminders",
-                   "quiet_start", "quiet_end", "automatic_backups", "backup_retention", "deadline_rules")
+                   "quiet_start", "quiet_end", "automatic_backups", "backup_retention", "deadline_rules",
+                   "tray", "start_with_windows", "minimize_to_tray", "track_in_tray")
         safe = {key: value for key, value in values.items() if key in allowed}
         for key in ("quiet_start", "quiet_end"):
             if key in safe:
@@ -325,6 +332,8 @@ class DesktopAPI:
             deadline_rules(safe["deadline_rules"])
         if "backup_retention" in safe:
             safe["backup_retention"] = duration(safe["backup_retention"], "Backup retention", 1, 365)
+        if "start_with_windows" in safe:
+            startup(safe["start_with_windows"] == "1", classic=False)
         with db.conn:
             db._set_settings(safe)
 
@@ -411,13 +420,13 @@ class DesktopAPI:
 
         options = {
             "project_import": ("Project files (*.xlsx;*.csv;*.md;*.json;*.txt)", None),
-            "project_export": ("Project JSON (*.json)", "asura-project.json"),
-            "workspace_export": ("Workspace JSON (*.json)", "asura-workspace.json"),
+            "project_export": ("Project JSON (*.json)", "toodle-project.json"),
+            "workspace_export": ("Workspace JSON (*.json)", "toodle-workspace.json"),
             "workspace_preview": ("Workspace JSON (*.json)", None),
-            "tasks_export": ("CSV (*.csv)", "asura-tasks.csv"),
-            "journal_export": ("Markdown (*.md)", "asura-journal.md"),
-            "progress_export": ("Markdown (*.md)", "asura-progress.md"),
-            "backup": ("SQLite backup (*.sqlite3)", "asura-backup.sqlite3"),
+            "tasks_export": ("CSV (*.csv)", "toodle-tasks.csv"),
+            "journal_export": ("Markdown (*.md)", "toodle-journal.md"),
+            "progress_export": ("Markdown (*.md)", "toodle-progress.md"),
+            "backup": ("SQLite backup (*.sqlite3)", "toodle-backup.sqlite3"),
             "backup_preview": ("SQLite backup (*.sqlite3)", None),
         }
         if action not in options or self._window is None:
@@ -437,7 +446,7 @@ class DesktopAPI:
             _, counts, warnings = validated(document)
             return {"document": document, "counts": dict(counts), "warnings": warnings}
         if path.resolve() == db.path.resolve():
-            raise ValueError("Choose a different path from the active ASURA database.")
+            raise ValueError("Choose a different path from the active Toodle database.")
         if action in ("backup_preview", "workspace_preview"):
             if action == "backup_preview":
                 summary = transfer.backup_summary(db, path)
@@ -446,7 +455,7 @@ class DesktopAPI:
                     raise ValueError("Workspace JSON must be 25 MB or smaller.")
                 document = json.loads(path.read_text(encoding="utf-8"))
                 if not isinstance(document, dict) or document.get("format") != "cyber-mission-workspace":
-                    raise ValueError("Choose an ASURA workspace export.")
+                    raise ValueError("Choose a Toodle workspace export.")
                 tables = document.get("tables")
                 if not isinstance(tables, dict) or not all(isinstance(rows, list) for rows in tables.values()):
                     raise ValueError("The workspace contains invalid data tables.")

@@ -8,7 +8,7 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 
 from .overview import Analytics
-from .branding import set_window_icon
+from .branding import PRODUCT_NAME, TITLE, set_window_icon
 from .agenda import task_lists
 from .calendar_view import CalendarView
 from .dashboard_view import Dashboard
@@ -46,7 +46,7 @@ class App(ctk.CTk):
         apply_palette(self.store.settings().get("custom_palette"))
         super().__init__(fg_color=BG)
         set_window_icon(self)
-        self.title("ASURA — Personal Command Center")
+        self.title(TITLE)
         try:
             from tkinterdnd2 import TkinterDnD
 
@@ -93,7 +93,7 @@ class App(ctk.CTk):
         self.sidebar.rowconfigure(2, weight=1)
         self.sidebar_toggle = button(self, self.sidebar, "☰", self.toggle_sidebar, width=34)
         self.sidebar_toggle.grid(row=0, column=0, sticky="w", padx=11, pady=(13, 8))
-        self.brand = label(self, self.sidebar, "ASURA", kind="title", tone=ACCENT)
+        self.brand = label(self, self.sidebar, PRODUCT_NAME, kind="title", tone=ACCENT)
         self.brand.grid(row=1, column=0, sticky="w", padx=15, pady=(0, 14))
         nav_panel = scrolling(self.sidebar)
         nav_panel.grid(row=2, column=0, sticky="nsew", padx=(2, 1))
@@ -286,7 +286,7 @@ class App(ctk.CTk):
             self.view.refresh(selection=selection)
 
     def alert(self, error):
-        messagebox.showerror("ASURA", str(error), parent=self)
+        messagebox.showerror(PRODUCT_NAME, str(error), parent=self)
 
     def notice(self, text, undo=None):
         self.status_line.configure(text=text)
@@ -573,13 +573,13 @@ class App(ctk.CTk):
             return
         text = notifications[0]["title"] if len(notifications) == 1 else f"{len(notifications)} task reminders"
         if self.tray_icon:
-            self.tray_icon.notify(text, "ASURA")
+            self.tray_icon.notify(text, PRODUCT_NAME)
         else:
             self.notice(f"Reminder · {text}")
             self.bell()
             popup = ctk.CTkToplevel(self)
             set_window_icon(popup)
-            popup.title("ASURA reminder")
+            popup.title(f"{PRODUCT_NAME} reminder")
             popup.attributes("-topmost", True)
             label(self, popup, text, wraplength=350).pack(padx=14, pady=8)
             button(self, popup, "Open notifications",
@@ -656,4 +656,6 @@ class App(ctk.CTk):
 
 
 def run():
-    App().mainloop()
+    from .workspace import open_workspace
+
+    App(open_workspace()).mainloop()

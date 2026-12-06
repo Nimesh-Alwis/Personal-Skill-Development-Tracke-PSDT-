@@ -1,8 +1,9 @@
+import { fullName, productName, tagline } from './branding';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { Archive, ArrowRight, Bell, BookOpen, CalendarDays, ChartNoAxesColumn, Check, CheckCheck, ChevronDown, CircleAlert, Clock3, Command, Focus, FolderKanban, Gauge, LayoutDashboard, ListTodo, Moon, PanelLeftClose, PanelLeftOpen, Plus, Repeat2, Search, Settings2, Sun, X } from 'lucide-react';
-import logo from '../../cyber_mission/assets/asura.ico?url';
+import logo from '../../cyber_mission/assets/toodle-ui.png?url';
 import Dashboard from './Dashboard';
 import { call, ready, type Journal, type Notice, type Project, type Task, type TimeEntry, type Timer, type Workspace } from './data';
 import { ImportEditor, JournalEditor, ProjectEditor, TaskEditor, TimeEditor, type Mutate } from './Editors';
@@ -104,13 +105,33 @@ function App() {
     },1000);
     const failed=(event:PromiseRejectionEvent)=>{event.preventDefault();};
     const reminder=(event:Event)=>notify((event as CustomEvent<string>).detail);
+    const trayCommand=(event:Event)=>{
+      const command=(event as CustomEvent<string>).detail;
+      switch(command){
+        case 'dashboard': go('Dashboard');break;
+        case 'quick': setEditor({kind:'task'});break;
+        case 'focus':
+          go('Focus Mode');
+          if(timerState.current==='idle')void mutate('timer',{action:'start',minutes:25});
+          break;
+        case 'urgent': go('All Tasks','Critical');break;
+        case 'timer': go('Focus Mode');break;
+        case 'notifications':
+          void call<Workspace>('workspace').then(workspace=>mutate('settings',
+            {values:{desktop_reminders:workspace.settings.desktop_reminders==='1'?'0':'1'}},
+            workspace.settings.desktop_reminders==='1'?'Reminders paused':'Reminders resumed'));
+          break;
+      }
+    };
     window.addEventListener('unhandledrejection',failed);
-    window.addEventListener('asura-reminder',reminder);
+    window.addEventListener('toodle-reminder',reminder);
+    window.addEventListener('toodle-tray',trayCommand);
     return()=>{
       alive=false;
       window.clearInterval(interval);
       window.removeEventListener('unhandledrejection',failed);
-      window.removeEventListener('asura-reminder',reminder);
+      window.removeEventListener('toodle-reminder',reminder);
+      window.removeEventListener('toodle-tray',trayCommand);
     };
   },[]);
   function go(page:string,scope?:string) {
@@ -155,9 +176,9 @@ function App() {
   }
   if(data)Object.assign(custom,{'--ui-scale':Math.min(22,Math.max(11,Number(data.settings.font_size)||14))/14});
   const current=route.page;
-  const workspaceName=data?.settings.display_name?.trim() || 'ASURA';
+  const workspaceName=data?.settings.display_name?.trim() || productName;
   const quotes=useDashboardQuotes(Boolean(data)&&current==='Dashboard',reduce);
-  useEffect(()=>{document.title=workspaceName;},[workspaceName]);
+  useEffect(()=>{document.title=workspaceName===productName?fullName:workspaceName;},[workspaceName]);
   let content:ReactNode=null;
   if(data){
     switch(current){
@@ -185,7 +206,7 @@ function App() {
   return <MotionConfig reducedMotion={reduce?'always':'user'}><div className={`app ${collapsed?'sidebar-collapsed':''}`} data-theme={mode.toLowerCase()} data-reduced-motion={reduce} style={custom}>
     <aside className="sidebar" aria-label="Workspace navigation">
       <button type="button" className="brand" onClick={()=>go('Dashboard')} aria-label={`${workspaceName} home`} title={workspaceName}><img src={logo} alt="" width="41" height="41"/>
-        <span><strong>{workspaceName}</strong><small>Personal Command Center</small></span></button>
+        <span><strong>{workspaceName}</strong><small>{tagline}</small></span></button>
       <nav>{navigation.map(([name,items])=><section className="nav-section" key={name}>
         <h2>{name}</h2>{items.map(([name,Icon])=>{
           const count=name==='Today'?data?.counts['Due today']:name==='Overdue'?data?.counts.Overdue:undefined;
@@ -211,7 +232,7 @@ function App() {
       </header>
       <main ref={main} id="workspace-content">
         {data?<AnimatePresence mode="wait" initial={false}><motion.div key={route.serial} className="content" initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-4}} transition={{duration:.16}}>{content}</motion.div></AnimatePresence>:
-          <div className="startup"><img src={logo} alt="" width="58" height="58"/><h1>ASURA</h1><p>{error||'Opening your workspace…'}</p>{error&&<Button onClick={()=>window.location.reload()}>Retry</Button>}</div>}
+          <div className="startup"><img src={logo} alt="" width="58" height="58"/><h1>{productName}</h1><p>{tagline}</p><p>{error||'Opening your workspace…'}</p>{error&&<Button onClick={()=>window.location.reload()}>Retry</Button>}</div>}
       </main>
       {timer.state!=='idle'&&current!=='Focus Mode'&&<div className="timer-dock"><span>{timer.task||timer.kind}</span><Button onClick={()=>go('Focus Mode')}><Focus size={16}/> Resume view</Button></div>}
     </div>

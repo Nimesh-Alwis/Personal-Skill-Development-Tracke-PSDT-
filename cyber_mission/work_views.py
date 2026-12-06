@@ -256,7 +256,7 @@ class TimeView:
                 writer = csv.DictWriter(output, fieldnames=[r["name"] for r in self.store.rows("PRAGMA table_info(study_sessions)")])
                 writer.writeheader()
                 writer.writerows(records)
-        self.app.save_file("Export time entries", "asura-time.csv", ".csv", write)
+        self.app.save_file("Export time entries", "toodle-time.csv", ".csv", write)
 
 
 class HabitsView:

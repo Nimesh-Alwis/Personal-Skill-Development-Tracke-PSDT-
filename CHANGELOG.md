@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.3.0 — Toodle
+
+- Rebranded the dashboard, Windows application, and installer with the official purple ribbon icon.
+- Kept the existing workspace location and SQLite format so upgrades carry over projects, tasks, and preferences.
+- Added an updated installer and a portable Windows bundle.
+
+## 3.2.0 — SAJORA
+
+- Rebranded the desktop application as SAJORA — Write Your Next Chapter.
+- Added a per-user installer, original multi-size icon, local fonts, Windows metadata, and verified checksum generation.
+- New installations start with an empty workspace. Compatible legacy databases are validated, backed up, and copied in place to the new local workspace.
+- Added the Windows integration settings and About dialog to the React interface.
+
 ## 3.0.0
 
 - Introduced the ASURA desktop interface with an orange-accent dark palette, light palette, custom colors, and a collapsible sidebar.

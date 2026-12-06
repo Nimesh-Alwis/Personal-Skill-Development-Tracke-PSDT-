@@ -95,7 +95,7 @@ def migrate_v2(conn, path=None):
         return
     if path is not None:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-        snapshot(conn, Path(path).parent / "backups" / f"before-asura-{stamp}.sqlite3")
+        snapshot(conn, Path(path).parent / "backups" / f"before-toodle-schema-{stamp}.sqlite3")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         if conn.execute("PRAGMA user_version").fetchone()[0] == 3:
@@ -113,5 +113,5 @@ def migrate_v2(conn, path=None):
         )
         conn.execute("INSERT INTO schema_migrations VALUES(3,?)", (datetime.now().isoformat(timespec="seconds"),))
         if conn.execute("PRAGMA foreign_key_check").fetchone():
-            raise ValueError("ASURA could not validate database relationships.")
+            raise ValueError("Toodle could not validate database relationships.")
         conn.execute("PRAGMA user_version=3")

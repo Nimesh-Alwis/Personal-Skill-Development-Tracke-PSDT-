@@ -496,7 +496,7 @@ class Records:
             ))
             for ext in ("json","md","csv","xlsx"):
                 actions.append(("Export " + ext.upper(), lambda ext=ext: self.app.save_file(
-                    "Export project", "asura-project." + ext, "." + ext,
+                    "Export project", "toodle-project." + ext, "." + ext,
                     lambda path: export_project_file(project_document(self.store, row["id"]), path)
                 )))
         for caption, command in actions:

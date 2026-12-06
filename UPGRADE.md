@@ -1,22 +1,20 @@
-# Upgrade to ASURA 3.0
+# Upgrade to Toodle 3.3
 
-1. Close Cyber Mission, including any copy still running in the Windows tray.
-2. Keep the ASURA executable and its bundled files in the same folder.
-3. Open ASURA. It uses the existing database at `%LOCALAPPDATA%\Cyber Mission\cyber_mission.sqlite3`.
-4. After the first launch, open **Projects** and **Roadmaps** to inspect the existing records.
+1. Close the previous app, including any copy running in the Windows tray.
+2. Install and open Toodle. It opens your existing SAJORA workspace in place. If no current workspace exists, it checks the older ASURA and Cyber Mission locations.
+3. Verify your tasks, projects, time entries, and settings. When Toodle copies an older database, it keeps the original and creates a separate SQLite backup in `%LOCALAPPDATA%\SAJORA\backups`.
 
-ASURA makes a timestamped SQLite snapshot before changing an existing schema. Backups are placed in the `backups` directory next to the database. A V1 database first receives the V2 migration. V2 then receives the ASURA migration. ASURA adds a project entry for the original roadmap so you can mute it from Projects. Its underlying tasks, phase IDs, dates and completion records are preserved.
+An existing Toodle database takes precedence on the next launch. For a workspace stored in a custom location, use an exported backup and preview it under **Settings → Data & backups → Restore SQLite**.
 
-Under **Settings → Data and backups**, select **Restore backup** to review the schema version and record counts in an earlier snapshot. ASURA captures your current database before restoring and can upgrade compatible Cyber Mission snapshots. If returning to Cyber Mission itself, use a pre-upgrade snapshot with that app and keep the ASURA copy separately.
+If you enabled the previous application's Windows sign-in startup, use its settings to turn off that entry before enabling Toodle's sign-in startup.
 
-## Test with a fresh workspace
-
-From the repository folder in PowerShell, run the following. The temporary path is retained so you can check persistence between test runs.
+Use a temporary folder to test a fresh workspace from the standalone bundle.
 
 ```powershell
-$env:CYBER_MISSION_DATA_DIR = Join-Path $env:TEMP "ASURA-V3-ManualTest"
-Start-Process -FilePath ".\dist\V3\ASURA\ASURA.exe" -Wait
-Remove-Item Env:CYBER_MISSION_DATA_DIR
+$env:TOODLE_DATA_DIR = Join-Path $env:TEMP ("toodle-test-" + [guid]::NewGuid())
+try {
+    Start-Process -FilePath ".\dist\Toodle\Toodle.exe" -Wait
+} finally {
+    Remove-Item Env:TOODLE_DATA_DIR
+}
 ```
-
-Create a test project and add a task due tomorrow. Check that it appears in Upcoming and Calendar. Mute the project from its card, then check both views again. Use **Projects → Muted** to unmute it and verify that its original deadline reappears.

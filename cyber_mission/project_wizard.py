@@ -14,7 +14,7 @@ from .project_io import (
 from .task_view import named_choices
 from .widgets import MUTED, Form, button, label
 
-EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="asura-import")
+EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="toodle-import")
 EXAMPLE = ["University assignment", "Research", "Find sources", "Read a course resource", "", "",
            "2027-01-15", "", 30, "Medium", "Not Started", "University", "", ""]
 MARKDOWN = """# University assignment
@@ -168,7 +168,7 @@ def open_wizard(app, on_saved=None):
     templates.pack(fill="x", pady=8)
     for kind in ("xlsx", "md", "csv", "json"):
         button(app, templates, kind.upper() + " template", lambda ext=kind: app.save_file(
-            "Save project template", "asura-template." + ext, "." + ext, sample
+            "Save project template", "toodle-template." + ext, "." + ext, sample
         ), width=85).pack(side="left", padx=2)
     return wizard
 
@@ -181,7 +181,7 @@ def file_form(app, on_saved):
                 continue
             old, sep, new = line.partition("=")
             if not sep or not old.strip() or not new.strip():
-                raise ValueError("Map columns as Existing header = ASURA header, one per line.")
+                raise ValueError("Map columns as Existing header = Toodle header, one per line.")
             options[old.strip()] = new.strip()
         path = values["path"].strip().strip('"')
         if not path:

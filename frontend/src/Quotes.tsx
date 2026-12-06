@@ -3,8 +3,9 @@ import { Pause, Play, Quote, SkipForward } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Button } from './ui';
 import quoteText from './motivational-quotes.txt?raw';
+import { nextQuotePair, parseQuotes } from './quoteRotation';
 
-const quotes = quoteText.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+const quotes = parseQuotes(quoteText);
 const rotationMs = 12000;
 
 export function useDashboardQuotes(active: boolean, reduceMotion: boolean) {
@@ -15,7 +16,7 @@ export function useDashboardQuotes(active: boolean, reduceMotion: boolean) {
   const playing = autoplay ?? !reduced;
 
   const next = useCallback(() => {
-    setPosition(current => (current + 2) % quotes.length);
+    setPosition(current => nextQuotePair(current, quotes.length));
   }, []);
 
   useEffect(() => {

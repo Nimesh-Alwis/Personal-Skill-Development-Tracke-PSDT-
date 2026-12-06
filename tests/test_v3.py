@@ -133,7 +133,7 @@ class AsuraTests(unittest.TestCase):
         self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0],3)
         self.assertEqual(db.row("tasks",33)["title"],"Keep me")
         self.assertEqual(db.row("projects",5)["progress"],45)
-        with closing(sqlite3.connect(next((self.root/"backups").glob("before-asura-*.sqlite3")))) as old:
+        with closing(sqlite3.connect(next((self.root/"backups").glob("before-toodle-schema-*.sqlite3")))) as old:
             self.assertEqual(old.execute("PRAGMA user_version").fetchone()[0],2)
         self.assertFalse(db.rows("PRAGMA foreign_key_check"))
 

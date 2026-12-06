@@ -207,7 +207,7 @@ def read_project(path, *, title="", delimiter=",", mapping=None, sheets=()):
 def validated(document):
     if (not isinstance(document, dict) or document.get("format") != FORMAT or document.get("version") != 1
             or not isinstance(document.get("project"), dict)):
-        raise ValueError("Choose an ASURA project document with schema version 1.")
+        raise ValueError("Choose a Toodle project document with schema version 1.")
     metadata = document["project"].copy()
     if metadata.get("status") == "Active":
         metadata["status"] = "In Progress"

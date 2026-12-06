@@ -37,7 +37,7 @@ def backup(store, destination):
 def automatic_backup(store):
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
     folder = Path(store.settings()["backup_location"]).expanduser()
-    return backup(store, folder / f"cyber-mission_{stamp}.sqlite3")
+    return backup(store, folder / f"toodle-{stamp}.sqlite3")
 
 
 def scheduled_backup(store):
@@ -45,13 +45,14 @@ def scheduled_backup(store):
     if settings["automatic_backups"] != "1":
         return None
     folder = Path(settings["backup_location"]).expanduser()
-    target = folder / f"asura-auto-{store.today().isoformat()}.sqlite3"
+    target = folder / f"toodle-auto-{store.today().isoformat()}.sqlite3"
     if target.is_file():
         return None
     output = backup(store, target)
     keep = int(settings["backup_retention"])
-    older = sorted((p for p in folder.glob("asura-auto-????-??-??.sqlite3") if not p.is_symlink()),
-                   reverse=True)
+    prefixes = ("toodle-auto-", "sajora-auto-", "asura-auto-")
+    older = sorted((p for prefix in prefixes for p in folder.glob(prefix + "????-??-??.sqlite3")
+                    if not p.is_symlink()), key=lambda p: p.stem[-10:], reverse=True)
     for item in older[keep:]:
         item.unlink()
     return output
@@ -65,7 +66,7 @@ def backup_summary(store, source):
         conn.execute("PRAGMA trusted_schema=OFF")
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         if version not in (1, 2, VERSION) or conn.execute("PRAGMA quick_check").fetchone()[0] != "ok":
-            raise ValueError("Choose a valid ASURA or Cyber Mission backup.")
+            raise ValueError("Choose a valid Toodle or compatible legacy backup.")
         numbers = [f'{conn.execute(f"SELECT count(*) FROM {name}").fetchone()[0]} {label}'
                    for name,label in (("tasks","tasks"),("projects","projects"),
                                       ("journal","journal entries"),("study_sessions","time records"))]
@@ -78,7 +79,7 @@ def validate_snapshot(store, copy):
         "SELECT type,name FROM sqlite_schema WHERE type IN ('table','view','trigger') AND name NOT LIKE 'sqlite_%'"
     )}
     if version != VERSION or objects != ({("table", name) for name in TABLES} | {("view", "hidden_tasks"), ("view", "effective_projects")}):
-        raise ValueError("This file is not a compatible Cyber Mission database.")
+        raise ValueError("This file is not a compatible Toodle database.")
     for table in TABLES:
         expected = store.rows(f"PRAGMA table_info({table})")
         actual = copy.execute(f"PRAGMA table_info({table})").fetchall()
@@ -195,7 +196,7 @@ def import_workspace(store, source):
     try:
         data = json.loads(raw)
         if data["format"] != "cyber-mission-workspace" or data["version"] not in (2, VERSION):
-            raise ValueError("Choose an ASURA or Cyber Mission V2 workspace export.")
+            raise ValueError("Choose a Toodle or compatible legacy workspace export.")
         payload = data["tables"]
         legacy = data["version"] == 2
         input_tables = V2_TABLES if legacy else TABLES
@@ -263,9 +264,9 @@ def import_roadmap(store, source):
     try:
         data = json.loads(raw)
     except (UnicodeError, json.JSONDecodeError, RecursionError) as error:
-        raise ValueError("Choose a valid Cyber Mission roadmap JSON file.") from error
+        raise ValueError("Choose a valid roadmap JSON file.") from error
     if not isinstance(data, dict) or data.get("format") != FORMAT or data.get("version") != 1:
-        raise ValueError("Choose a Cyber Mission roadmap JSON export (version 1).")
+        raise ValueError("Choose a compatible roadmap JSON export (version 1).")
     phases = data.get("phases")
     if not isinstance(phases, list) or not phases:
         raise ValueError("The file must contain at least one phase.")
@@ -348,7 +349,7 @@ def export_tasks(store, destination):
 def export_journal(store, destination, entries=None):
     if entries is None:
         entries = store.rows("SELECT * FROM journal ORDER BY day DESC, id DESC")
-    lines = ["# Learning journal", ""]
+    lines = ["# Toodle learning journal", ""]
     for entry in entries:
         lines.extend([f'## {entry["day"]} · {entry["title"]}', ""])
         for key, label in (
@@ -367,7 +368,7 @@ def export_progress(store, destination):
     done, total = totals["Completed"], totals["total"]
     seconds = sum(stats["seconds_by_day"].values())
     lines = [
-        "# Cyber Mission progress", "", f"Date: {store.today().isoformat()}", "",
+        "# Toodle progress report", "", f"Date: {store.today().isoformat()}", "",
         f"- Completion: {done}/{total} ({percent(done, total):.1f}%)",
         f"- Remaining: {total - done}", f'- In progress: {totals["In Progress"]}',
         f'- Overdue: {totals["overdue"]}', f"- Study time: {seconds / 3600:.2f} hours",

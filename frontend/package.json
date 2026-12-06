@@ -1,8 +1,8 @@
 {
-  "name": "asura-desktop",
+  "name": "toodle-desktop",
   "private": true,
   "type": "module",
-  "scripts": {"build": "tsc --noEmit && vite build", "dev": "vite"},
+  "scripts": {"build": "tsc --noEmit && vite build", "dev": "vite", "test": "node --experimental-strip-types --test tests/*.test.mjs"},
   "dependencies": {"lucide-react": "^0.468.0", "motion": "^12.23.0", "react": "^19.0.0", "react-dom": "^19.0.0"},
   "devDependencies": {"@tailwindcss/vite": "^4.1.0", "@types/react": "^19.0.0", "@types/react-dom": "^19.0.0", "@vitejs/plugin-react": "^5.0.0", "tailwindcss": "^4.1.0", "typescript": "^5.9.0", "vite": "^7.1.0"}
 }

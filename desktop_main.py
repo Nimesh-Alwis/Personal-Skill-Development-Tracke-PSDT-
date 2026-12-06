@@ -1,3 +1,4 @@
+import sqlite3
 import sys
 
 
@@ -7,4 +8,14 @@ if __name__ == "__main__":
     else:
         from cyber_mission.desktop import run
 
-    run()
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("NimeshAlwis.Toodle")
+    try:
+        run()
+    except (OSError, ValueError, sqlite3.Error) as error:
+        if sys.platform != "win32":
+            raise
+        ctypes.windll.user32.MessageBoxW(None, str(error), "Unable to open Toodle", 0x10)
+        raise SystemExit(1) from error

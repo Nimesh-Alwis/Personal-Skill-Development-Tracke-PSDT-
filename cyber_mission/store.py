@@ -125,7 +125,7 @@ def validate_schedule(task, phase, settings):
 
 
 class Store:
-    def __init__(self, path=None, today=None, now=None):
+    def __init__(self, path=None, today=None, now=None, *, seed_demo=True):
         self.path = Path(path) if path is not None else app_folder() / "cyber_mission.sqlite3"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._today = today
@@ -141,13 +141,13 @@ class Store:
                 with self.conn:
                     self.conn.execute("BEGIN IMMEDIATE")
                     if self.conn.execute("SELECT 1 FROM settings WHERE key='initialized'").fetchone() is None:
-                        self._seed()
+                        self._seed(demo=seed_demo)
                         self.conn.execute("PRAGMA user_version=1")
-                migrate_v1(self.conn)
+                migrate_v1(self.conn, seed_roadmap=seed_demo)
             elif version == 1:
                 migrate_v1(self.conn, self.path)
             elif version not in (2, VERSION):
-                raise ValueError("This database was created with an unsupported version of Cyber Mission.")
+                raise ValueError("This workspace uses a database version that Toodle cannot open.")
             migrate_v2(self.conn, self.path if version == 2 else None)
             self.reload_timezone()
         except Exception:
@@ -205,7 +205,7 @@ class Store:
             ((key, str(value)) for key, value in values.items()),
         )
 
-    def _seed(self):
+    def _seed(self, *, demo=True):
         start = self.today()
         end = start + 34 * DAY
         self._set_settings(dict(
@@ -213,6 +213,9 @@ class Store:
             daily_target=300, theme="Dark", font_size=14, default_priority="Medium",
             notifications=1, backup_location=str(self.path.parent / "backups"),
         ))
+        if not demo:
+            self._set_settings({"initialized": 1})
+            return
         roadmap = json.loads(Path(__file__).with_name("roadmap.json").read_text(encoding="utf-8"))
         for index, phase in enumerate(roadmap):
             daily = index == 5
