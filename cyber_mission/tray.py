@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .branding import ICON_PATH
+
 
 def startup(enabled):
     if os.name != "nt":
@@ -31,14 +33,10 @@ def create_icon(send):
     if os.name != "nt":
         raise ValueError("System tray mode is available on Windows.")
     import pystray
-    from PIL import Image, ImageDraw
+    from PIL import Image
 
-    bitmap = Image.new("RGBA", (64, 64), "#1B1B1B")
-    draw = ImageDraw.Draw(bitmap)
-    draw.rounded_rectangle((4, 4, 59, 59), radius=12, fill="#101010", outline="#FF7139", width=3)
-    for top in (17, 29, 41):
-        draw.line((15, top + 3, 20, top + 8, 27, top), width=3, fill="#FF7139")
-        draw.line((33, top + 5, 48, top + 5), width=2, fill="#F5F2E9")
+    with Image.open(ICON_PATH) as icon:
+        bitmap = icon.ico.getimage((64, 64))
 
     def item(text, key, default=False):
         return pystray.MenuItem(text, lambda _icon, _item: send(key), default=default)

@@ -4,6 +4,8 @@ from datetime import date
 
 import customtkinter as ctk
 
+from .branding import set_window_icon
+
 from .widgets import BG, ACCENT, button, entry, label
 
 
@@ -35,6 +37,7 @@ class DateField(ctk.CTkFrame):
         except ValueError:
             cursor = self.app.store.today()
         popup = ctk.CTkToplevel(self)
+        set_window_icon(popup)
         popup.title("Select date")
         owner = self.winfo_toplevel()
         popup.transient(owner)

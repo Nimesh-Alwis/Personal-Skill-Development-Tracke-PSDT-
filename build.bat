@@ -8,6 +8,8 @@ python -m PyInstaller --noconfirm --windowed --onedir --noupx ^
     --collect-data customtkinter ^
     --collect-data tzdata --hidden-import pystray._win32 ^
     --collect-data tkinterdnd2 ^
+    --icon "cyber_mission\assets\asura.ico" ^
+    --add-data "cyber_mission\assets\asura.ico:cyber_mission\assets" ^
     --add-data "cyber_mission\roadmap.json:cyber_mission" ^
     main.py
 set "BUILD_EXIT=%ERRORLEVEL%"

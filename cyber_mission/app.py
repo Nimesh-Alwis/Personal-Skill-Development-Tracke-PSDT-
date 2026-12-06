@@ -8,6 +8,7 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 
 from .overview import Analytics
+from .branding import set_window_icon
 from .agenda import task_lists
 from .calendar_view import CalendarView
 from .dashboard_view import Dashboard
@@ -44,6 +45,7 @@ class App(ctk.CTk):
         ctk.set_appearance_mode(self.store.settings()["theme"])
         apply_palette(self.store.settings().get("custom_palette"))
         super().__init__(fg_color=BG)
+        set_window_icon(self)
         self.title("ASURA — Personal Command Center")
         try:
             from tkinterdnd2 import TkinterDnD
@@ -573,6 +575,7 @@ class App(ctk.CTk):
             self.notice(f"Reminder · {text}")
             self.bell()
             popup = ctk.CTkToplevel(self)
+            set_window_icon(popup)
             popup.title("ASURA reminder")
             popup.attributes("-topmost", True)
             label(self, popup, text, wraplength=350).pack(padx=14, pady=8)

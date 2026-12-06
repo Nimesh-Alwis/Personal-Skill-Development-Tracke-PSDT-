@@ -5,6 +5,8 @@ from tkinter import ttk
 
 import customtkinter as ctk
 
+from .branding import set_window_icon
+
 SIDEBAR = ["#EEEAE1", "#141414"]
 BG = ["#F3F0E8", "#101010"]
 CARD = ["#FFFFFF", "#1B1B1B"]
@@ -178,6 +180,7 @@ def table(parent, columns, *, tree=False, height=13):
 class Form(ctk.CTkToplevel):
     def __init__(self, app, title, submit, save_text="Save"):
         super().__init__(app)
+        set_window_icon(self)
         self.app = app
         self.submit = submit
         self.inputs = {}
