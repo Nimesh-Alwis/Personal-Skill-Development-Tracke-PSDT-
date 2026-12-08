@@ -13,6 +13,10 @@ def apply_change(store, before, after):
     new_tasks, new_days = after
     with store.conn:
         store.conn.execute("BEGIN IMMEDIATE")
+        from .roadmap_views import require_dependencies
+
+        require_dependencies(store, [identifier for identifier, old in old_tasks.items()
+                                     if old["status"] != "Completed" and new_tasks[identifier]["status"] == "Completed"])
         for identifier, old in old_tasks.items():
             desired = new_tasks[identifier]
             current = store.row("tasks", identifier)

@@ -130,7 +130,7 @@ class AsuraTests(unittest.TestCase):
                 legacy.execute("PRAGMA user_version=1")
             migrate_v1(legacy)
         db=self.open(path)
-        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0],3)
+        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0],4)
         self.assertEqual(db.row("tasks",33)["title"],"Keep me")
         self.assertEqual(db.row("projects",5)["progress"],45)
         with closing(sqlite3.connect(next((self.root/"backups").glob("before-toodle-schema-*.sqlite3")))) as old:

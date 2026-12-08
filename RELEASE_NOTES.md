@@ -1,15 +1,18 @@
-# Toodle 3.3.0
+# Toodle 3.4.0
 
-Toodle — Plan Better. Achieve More. is an offline-first Windows application for organizing tasks, managing projects, tracking deadlines, and recording productive time.
+Toodle adds a visual Roadmap Workspace for organizing projects and tasks on a tree, mind map, or flowchart.
 
-- Toodle uses the official purple ribbon icon. The existing Bento dashboard, focus timer, calendar, journal, import tools, and local quotes are available in the new build.
-- First-time users start with an empty workspace and can import a project template.
-- Toodle opens an existing SAJORA workspace in place. If no current workspace exists, it copies and validates a compatible ASURA or Cyber Mission database, keeps the original, and creates a migration backup.
-- The per-user installer offers an optional desktop shortcut, Start Menu shortcuts, and a Windows uninstaller.
-- The Classic Start Menu shortcut opens the same workspace with advanced tools including spreadsheet column mapping, recurring-series actions, and drag-and-drop project import.
+- Create standalone roadmaps, open a visual view of an existing project, or start with a built-in or saved template.
+- Edit, arrange, and focus nodes on the canvas. Use the outline, search, zoom, and minimap to navigate a larger roadmap.
+- Work with shared project and task records. Complete tasks, update deadlines, track time, and manage prerequisite dependencies from a roadmap.
+- Preview and edit Markdown, text, JSON, CSV, and Excel imports. Download a sample file from the import dialog.
+- Export a roadmap or selection as PNG, SVG, PDF, Markdown, or JSON. Private notes and links are opt-in for document exports.
+- Toodle upgrades its SQLite workspace to schema 4 and backs up the previous schema. The Windows installation identity, publisher metadata, and Toodle icon are retained.
 
-This build is unsigned unless its release publisher supplies a verified Authenticode signature. Windows may show an unrecognized-publisher warning. Use the checksum provided with the release to verify the download. SHA-256 confirms file integrity and does not establish publisher identity.
+The installer and application are unsigned. Check `SHA256SUMS.txt` against the installer before distributing or installing a downloaded copy. Core roadmap features run offline once WebView2 is present. The bundled Microsoft bootstrapper needs a connection if it has to install WebView2.
 
-Release testing on Windows 11 covered per-user setup, Start Menu launch, shortcut targets, an in-place upgrade from the previous installer, and uninstallation that preserved the workspace. The Python suite passed 33 tests with three optional Classic desktop tests skipped in the release build. The frontend tests and WebView2 smoke tests covered the main dashboard, tasks, project visibility, calendar, themes, reminders, imports, time tracking, and backup and restore. The test machine already had WebView2. A clean Windows machine and automatic runtime installation remain unverified.
+Verification covered 44 Python tests, including three Classic desktop regression tests, four frontend tests, and a Windows WebView2 smoke test. The smoke test exercised task synchronization, dragging, resizing, layout switching, minimap navigation, focus, undo and redo, both built-in themes, import cancellation, and all five export formats.
 
-See the [installation guide](INSTALLATION_GUIDE.md) for system requirements, migration, and uninstall details.
+The packaged executable started with development tools off PATH and preserved the tasks in an isolated schema 3 workspace while migrating it to schema 4. The installer and portable archive were built and the installer checksum was verified. Installer upgrade and uninstall testing stopped after detecting an existing installation on the test account. A clean machine without WebView2 remains untested.
+
+See the [installation guide](INSTALLATION_GUIDE.md) and the [roadmap guide](docs/roadmaps.md).

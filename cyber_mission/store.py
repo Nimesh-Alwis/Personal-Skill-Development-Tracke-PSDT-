@@ -10,6 +10,7 @@ from pathlib import Path
 from .schema import SCHEMA, VERSION
 from .migrations import migrate_v1, seed_metadata
 from .migration_v3 import migrate_v2, seed_v3
+from .migration_v4 import migrate_v3
 from .planning import clock, normalize_rule, occurrence_dates, preferred_zone, deadline_rules
 
 STATUSES = ("Not Started", "In Progress", "Completed", "On Hold")
@@ -146,9 +147,10 @@ class Store:
                 migrate_v1(self.conn, seed_roadmap=seed_demo)
             elif version == 1:
                 migrate_v1(self.conn, self.path)
-            elif version not in (2, VERSION):
+            elif version not in (2, 3, VERSION):
                 raise ValueError("This workspace uses a database version that Toodle cannot open.")
             migrate_v2(self.conn, self.path if version == 2 else None)
+            migrate_v3(self.conn, self.path if version else None)
             self.reload_timezone()
         except Exception:
             self.conn.close()
@@ -324,6 +326,8 @@ class Store:
     def save_task(self, phase_id, parent_id, values, identifier=None):
         from .reminders import parse_reminders, save_reminders
 
+        if values.get("status") == "Blocked":
+            values = values | {"status": "On Hold", "roadmap_blocked": 1}
         reminders = parse_reminders(values["reminder_text"]) if "reminder_text" in values else None
         record = fields(values, TASK_FIELDS)
         plan = {key: values.get(key, default) for key, default in PLANNING_FIELDS.items()}
@@ -341,6 +345,11 @@ class Store:
             phase = self.row("phases", phase_id) if phase_id is not None else None
             depth = self._ancestor_depth(phase_id, parent_id, identifier)
             existing = self.row("tasks", identifier) if identifier is not None else None
+            record["roadmap_blocked"] = int(record["status"] == "On Hold" and bool(values.get("roadmap_blocked", 0)))
+            if existing and record["status"] != existing["status"] and record["status"] in ("Completed", "In Progress"):
+                from .roadmap_views import require_dependencies
+
+                require_dependencies(self, [identifier], start_only=record["status"] == "In Progress")
             branch = self.subtree(identifier) if existing else []
             parent = self.row("tasks", parent_id) if parent_id is not None else None
             membership = {key: values.get(key, existing[key] if existing else None)
@@ -514,6 +523,10 @@ class Store:
             if not branch:
                 raise ValueError("This task no longer exists.")
             parent_ids = {row["parent_id"] for row in branch[1:]}
+            if completed:
+                from .roadmap_views import require_dependencies
+
+                require_dependencies(self, [task["id"] for task in branch if task["status"] != "Completed"])
             settings = self.settings()
             for task in branch:
                 if task["id"] in parent_ids:
@@ -544,7 +557,7 @@ class Store:
                 elif completed != (task["status"] == "Completed"):
                     self._update("tasks", task["id"], dict(
                         status="Completed" if completed else "In Progress",
-                        completed_on=today if completed else "", updated_at=self.stamp(),
+                        completed_on=today if completed else "", updated_at=self.stamp(), roadmap_blocked=0,
                     ))
                     self._record_history(task, "Completed" if completed else "Reopened")
             self._recalculate()

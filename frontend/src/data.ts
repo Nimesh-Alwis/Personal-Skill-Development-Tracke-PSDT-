@@ -3,7 +3,7 @@ export type Task = {
   id: number; title: string; description: string; occurrence: string; status: string;
   priority: string; due_date: string; due_time: string; start_date: string; scheduled_date: string;
   estimate_minutes: number; actual_minutes: number; completed_on: string; notes: string; resources: string;
-  tags: string; recurring: number; recurrence_rule: string; repeat_until: string; archived: number;
+  tags: string; recurring: number; recurrence_rule: string; repeat_until: string; archived: number; blocked?: number; roadmap_blocked?:number;
   project_id: number | null; effective_project_id: number | null; phase_id: number | null;
   category_id: number | null; parent_id: number | null; roadmap_id: number | null;
   category: string | null; project: string | null; phase: string | null; deadline: Deadline;
@@ -29,7 +29,7 @@ export type Workspace = {
   today: string; settings: Record<string, string>; totals: Record<string, number>; counts: Record<string, number>;
   worked: number; tracked: number; breaks: number; target: number; weekTarget: number; weekly: Day[]; dayTargets: number[];
   todayTasks: Task[]; upcoming: Task[]; recent: Task[]; tasks: Task[];
-  projects: Project[]; categories: Item[]; roadmaps: Item[]; phases: (Item & {roadmap_id: number | null; project_id: number | null})[];
+  projects: Project[]; categories: Item[]; roadmaps: import('./roadmap/model').Roadmap[]; phases: (Item & {roadmap_id: number | null; project_id: number | null})[];
   journal: Journal[]; entries: TimeEntry[]; byCategory: Record<string, number>; timer: Timer;
   analytics: { breakdown: Record<string, Record<string, Record<string, number>>>;
     onTime: [number, number]; repeats: [number, number]; completedByDay: Record<string, number>; estimated: number };
@@ -77,3 +77,4 @@ export function monthCells(month:string) {
 }
 export const priorities=['Critical','High','Medium','Low'];
 export const statuses=['Not Started','In Progress','On Hold','Completed'];
+export const taskStatuses=[...statuses.slice(0,2),'Blocked',...statuses.slice(2)];

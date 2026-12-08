@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Archive, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Copy, Download, FolderKanban, GripVertical, LayoutGrid, List, Pencil, Plus, RotateCcw, Search, Square, Trash2, Upload, Volume2, VolumeX } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { addDays, call, dayLabel, minutes, monthCells, taskKey, toDate, type Block, type CalendarData, type Journal, type Project, type Task, type TimeEntry, type Timer, type Workspace } from './data';
+import { addDays, call, dayLabel, minutes, monthCells, taskKey, taskStatuses, toDate, type Block, type CalendarData, type Journal, type Project, type Task, type TimeEntry, type Timer, type Workspace } from './data';
 import { Choices, idOf, read, type Mutate, type Notify } from './Editors';
 import { TimerControls, WeekChart, type Go } from './Dashboard';
 import { Button, Deadline, Empty, Field, Heading, Modal, Progress, TaskLine } from './ui';
@@ -25,7 +25,7 @@ export function TasksPage({data,page,scope,project,actions}:{data:Workspace;page
     call<Task[]>('tasks',{scope,project,day}).then(result=>{if(live){setRows(result);setLoaded(true);}}).catch(error=>{if(live)actions.notify(String(error));});
     return()=>{live=false;};
   },[scope,project,day,data]);
-  const shown=rows.filter(task=>(!status||task.status===status)&&(!priority||task.priority===priority)
+  const shown=rows.filter(task=>(!status||(status==='Blocked'?task.blocked:task.status===status))&&(!priority||task.priority===priority)
     &&[task.title,task.project,task.category,task.notes,task.tags].some(text=>text?.toLowerCase().includes(query.toLowerCase())));
   const picked=shown.find(task=>taskKey(task)===selected);
   const title=scope==='project'?(data.projects.find(item=>item.id===project)?.title||'Project tasks'):
@@ -41,7 +41,7 @@ export function TasksPage({data,page,scope,project,actions}:{data:Workspace;page
     <div className="filters">
       <label className="inline-search"><Search size={16}/><input aria-label="Filter tasks" placeholder="Filter tasks…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
       {page==='Today'&&<input aria-label="Planning date" type="date" value={day} onChange={e=>setDay(e.target.value||data.today)}/>}
-      <select aria-label="Task status" value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{['Not Started','In Progress','On Hold','Completed'].map(value=><option key={value}>{value}</option>)}</select>
+      <select aria-label="Task status" value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{taskStatuses.map(value=><option key={value}>{value}</option>)}</select>
       <select aria-label="Task priority" value={priority} onChange={e=>setPriority(e.target.value)}><option value="">All priorities</option>{['Critical','High','Medium','Low'].map(value=><option key={value}>{value}</option>)}</select>
       {page==='All Tasks'&&<select aria-label="Task layout" value={layout} onChange={e=>setLayout(e.target.value)}><option value="list">List</option><option value="grouped">By project</option><option value="board">Kanban</option></select>}
     </div>
@@ -124,6 +124,11 @@ export function ProjectsPage({data,scope,selected,go,actions,edit,onImport}:{dat
         <h2>{picked.title}</h2><p className="muted">{dayLabel(picked.due_date)}</p>
         <div className="action-grid">
           <Button onClick={()=>openProject(picked)}><List size={15}/> Linked tasks</Button>
+          <Button onClick={async()=>{
+            const current=data.roadmaps.find(view=>view.project_id===picked.id&&!view.archived);
+            const id=current?.id??await actions.mutate<number>('roadmap_command',{action:'create',values:{project_id:picked.id}});
+            go('Roadmaps',`view:${id}`);
+          }}><LayoutGrid size={15}/> Roadmap</Button>
           <Button onClick={()=>actions.onTask(undefined,undefined,picked.id)}><Plus size={15}/> Add task</Button>
           <Button onClick={()=>edit(picked)}><Pencil size={15}/> Edit</Button>
           <Button onClick={()=>void actions.mutate('project',{action:'mute',identifier:picked.id})}>{picked.is_muted?<Volume2 size={15}/>:<VolumeX size={15}/>} {picked.is_muted?'Unmute':'Mute'}</Button>
@@ -280,22 +285,5 @@ export function JournalPage({data,edit,mutate}:{data:Workspace;edit:(entry?:Jour
     {!entries.length&&<Empty>No journal entries match.</Empty>}
     {remove&&<Confirm title="Delete journal entry?" onClose={()=>setRemove(null)}
       action={async()=>{await mutate('delete_journal',{identifier:remove.id},'Entry deleted');setRemove(null);}}>{remove.title}</Confirm>}
-  </>;
-}
-export function RoadmapsPage({data,actions}:{data:Workspace;actions:RowActions}) {
-  const [edit,setEdit]=useState<{item?:{id:number;title:string;description?:string};phase?:boolean;roadmap?:number}|null>(null);
-  return <><Heading title="Roadmaps" action={<Button className="primary" onClick={()=>setEdit({})}><Plus size={17}/> New roadmap</Button>}/>
-    <div className="project-grid">{data.roadmaps.map(roadmap=><section className="surface roadmap-card" key={roadmap.id}>
-      <h2>{roadmap.title}</h2><p>{roadmap.description}</p><div className="row-actions">
-        <Button onClick={()=>setEdit({item:roadmap})}><Pencil size={15}/> Edit</Button><Button onClick={()=>setEdit({phase:true,roadmap:roadmap.id})}><Plus size={15}/> Phase</Button>
-      </div>{data.phases.filter(phase=>phase.roadmap_id===roadmap.id).map(phase=><details key={phase.id}>
-        <summary>{phase.title}</summary><Button className="subtle" onClick={()=>setEdit({item:phase,phase:true,roadmap:roadmap.id})}>Edit phase</Button>
-        {data.tasks.filter(task=>task.phase_id===phase.id).map(task=><TaskLine key={taskKey(task)} task={task} onOpen={()=>actions.onTask(task)} onToggle={()=>actions.toggle(task)}/>)}
-      </details>)}</section>)}</div>
-    {edit&&<Modal title={edit.phase?'Save phase':'Save roadmap'} onClose={()=>setEdit(null)}><form onSubmit={async event=>{
-      const values=read(event);await actions.mutate('roadmap',{identifier:edit.item?.id,phase:!!edit.phase,values:{...values,roadmap_id:edit.roadmap}},'Saved');setEdit(null);}}>
-      <div className="form-body"><Field label="Name"><input name="title" required defaultValue={edit.item?.title}/></Field><Field label="Description"><textarea name="description" defaultValue={edit.item?.description}/></Field></div>
-      <footer><Button type="submit" className="primary">Save</Button></footer>
-    </form></Modal>}
   </>;
 }

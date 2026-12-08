@@ -12,7 +12,11 @@ SORTS = ("Deadline", "Priority", "Created", "Completion", "Category", "Status", 
 def load_tasks(store):
     return store.rows("""
         SELECT t.*,p.title AS phase,c.title AS category,c.color AS category_color,c.icon AS category_icon,
-               r.title AS roadmap,j.title AS project,j.id AS effective_project_id
+               r.title AS roadmap,j.title AS project,j.id AS effective_project_id,
+               t.status<>'Completed' AND (t.roadmap_blocked OR EXISTS(
+                   SELECT 1 FROM task_dependencies d JOIN tasks source ON source.id=d.source_id
+                   WHERE d.target_id=t.id AND ((substr(d.kind,1,1)='F' AND source.status<>'Completed')
+                       OR (substr(d.kind,1,1)='S' AND source.status NOT IN ('In Progress','Completed'))))) AS blocked
         FROM tasks t LEFT JOIN phases p ON p.id=t.phase_id
         LEFT JOIN categories c ON c.id=t.category_id LEFT JOIN roadmaps r ON r.id=t.roadmap_id
         LEFT JOIN projects j ON j.id=COALESCE(t.project_id,p.project_id,r.project_id,
@@ -53,6 +57,7 @@ def instances(store, first="", last="", *, leaves=False, history=False, template
                     scheduled_date=edit.get("scheduled_date") or edit.get("due_date") or day,
                     due_date=edit.get("due_date") or day, due_time=edit.get("due_time") or task["due_time"],
                     status="Completed" if completed else "Not Started", completed_on=completed,
+                    blocked=int(bool(task["blocked"]) and not completed),
                 )
         if (not task["recurring"] or templates) and (not leaves or task["id"] not in parents):
             yield task | {"occurrence": ""}

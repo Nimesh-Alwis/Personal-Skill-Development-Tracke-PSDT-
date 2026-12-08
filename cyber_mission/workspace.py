@@ -51,7 +51,7 @@ def migrate_workspace(source, target):
         with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as legacy:
             legacy.execute("PRAGMA trusted_schema=OFF")
             version = legacy.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (1, 2, VERSION) or legacy.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            if version not in (1, 2, 3, VERSION) or legacy.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 raise ValueError(f"The previous workspace could not be validated: {source}")
             if legacy.execute("PRAGMA foreign_key_check").fetchone():
                 raise ValueError(f"The previous workspace contains invalid relationships: {source}")

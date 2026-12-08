@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.4.0 — Visual roadmaps
+
+- Added a desktop roadmap canvas with vertical and horizontal trees, a mind map, a flowchart, a minimap, and keyboard-accessible properties and outline.
+- Linked roadmap views to shared project, phase, task, deadline, and timer records. Added shared dependencies with optional enforcement.
+- Added offline import previews, reusable templates, scoped image and document exports, and separate SQLite canvas storage with v3 migration backups.
+
 ## 3.3.0 — Toodle
 
 - Rebranded the dashboard, Windows application, and installer with the official purple ribbon icon.

@@ -32,6 +32,8 @@ data = [
 ]
 for extension in ("csv", "json", "md", "xlsx"):
     data.append((str(root / "templates" / f"toodle-project-template.{extension}"), "templates"))
+for extension in ("csv", "json", "md", "txt", "xlsx"):
+    data.append((str(root / "templates" / f"toodle-roadmap-example.{extension}"), "templates"))
 for name in ("dm-sans-OFL.txt", "newsreader-OFL.txt"):
     data.append((str(root / "frontend" / "src" / "fonts" / name), "licenses"))
 for package in ("customtkinter", "tzdata", "tkinterdnd2", "pythonnet", "clr_loader"):

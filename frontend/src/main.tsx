@@ -1,5 +1,5 @@
 import { fullName, productName, tagline } from './branding';
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { Archive, ArrowRight, Bell, BookOpen, CalendarDays, ChartNoAxesColumn, Check, CheckCheck, ChevronDown, CircleAlert, Clock3, Command, Focus, FolderKanban, Gauge, LayoutDashboard, ListTodo, Moon, PanelLeftClose, PanelLeftOpen, Plus, Repeat2, Search, Settings2, Sun, X } from 'lucide-react';
@@ -7,11 +7,13 @@ import logo from '../../cyber_mission/assets/toodle-ui.png?url';
 import Dashboard from './Dashboard';
 import { call, ready, type Journal, type Notice, type Project, type Task, type TimeEntry, type Timer, type Workspace } from './data';
 import { ImportEditor, JournalEditor, ProjectEditor, TaskEditor, TimeEditor, type Mutate } from './Editors';
-import { AnalyticsPage, CalendarPage, FocusPage, JournalPage, ProjectsPage, RoadmapsPage, TasksPage, TimePage } from './Pages';
+import { AnalyticsPage, CalendarPage, FocusPage, JournalPage, ProjectsPage, TasksPage, TimePage } from './Pages';
 import { CapacityEditor, HabitsPage, ReviewPage, SettingsPage } from './Settings';
 import { AnimatedQuote, useDashboardQuotes } from './Quotes';
 import { Button, Empty, Modal } from './ui';
 import './styles.css';
+
+const RoadmapWorkspace = lazy(() => import('./roadmap/RoadmapWorkspace'));
 
 const navigation = [
   ['Workspace', [['Dashboard',LayoutDashboard],['Today',Gauge],['All Tasks',ListTodo],['Calendar',CalendarDays],['Projects',FolderKanban]]],
@@ -42,11 +44,11 @@ function App() {
   const timerState=useRef<Timer['state']>('idle');
   const request=useRef(0);
   const booted=useRef(false);
-  function notify(message:string) {
+  const notify=useCallback((message:string)=>{
     window.clearTimeout(noticeJob.current);
     setToast(message);
     noticeJob.current=window.setTimeout(()=>setToast(''),5000);
-  }
+  },[]);
   async function refresh() {
     const stamp=++request.current;
     const state=await call<Workspace>('workspace');
@@ -193,7 +195,8 @@ function App() {
       case 'Analytics':content=<AnalyticsPage data={data}/>;break;
       case 'Learning Journal':content=<JournalPage data={data} mutate={mutate} edit={entry=>setEditor({kind:'journal',entry})}/>;break;
       case 'Settings':content=<SettingsPage data={data} mutate={mutate}/>;break;
-      case 'Roadmaps':content=<RoadmapsPage data={data} actions={actions}/>;break;
+      case 'Roadmaps':content=<Suspense fallback={<p className="empty">Opening Roadmaps…</p>}><RoadmapWorkspace data={data} actions={actions} timer={timer} openProject={jumpProject}
+        view={route.scope?.startsWith('view:')?Number(route.scope.slice(5)):undefined}/></Suspense>;break;
       case 'Habits':content=<HabitsPage data={data} toggle={toggle} open={onTask}/>;break;
       case 'Daily Review':content=<ReviewPage data={data} mutate={mutate}/>;break;
       default:content=<TasksPage data={data} page={current} scope={route.project?'project':route.scope||scopes[current]||'all'} project={route.project} actions={actions}/>;
@@ -231,7 +234,7 @@ function App() {
         </div>
       </header>
       <main ref={main} id="workspace-content">
-        {data?<AnimatePresence mode="wait" initial={false}><motion.div key={route.serial} className="content" initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-4}} transition={{duration:.16}}>{content}</motion.div></AnimatePresence>:
+        {data?<AnimatePresence mode="wait" initial={false}><motion.div key={route.serial} className={current==='Roadmaps'?'content rm-content':'content'} initial={{opacity:0,y:current==='Roadmaps'?0:8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:current==='Roadmaps'?0:-4}} transition={{duration:.16}}>{content}</motion.div></AnimatePresence>:
           <div className="startup"><img src={logo} alt="" width="58" height="58"/><h1>{productName}</h1><p>{tagline}</p><p>{error||'Opening your workspace…'}</p>{error&&<Button onClick={()=>window.location.reload()}>Retry</Button>}</div>}
       </main>
       {timer.state!=='idle'&&current!=='Focus Mode'&&<div className="timer-dock"><span>{timer.task||timer.kind}</span><Button onClick={()=>go('Focus Mode')}><Focus size={16}/> Resume view</Button></div>}

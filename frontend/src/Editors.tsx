@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Plus, Save } from 'lucide-react';
-import { call, priorities, statuses, type Item, type Journal, type Preview, type Project, type Task, type TimeEntry, type Workspace } from './data';
+import { call, priorities, statuses, taskStatuses, type Item, type Journal, type Preview, type Project, type Task, type TimeEntry, type Workspace } from './data';
 import { Button, Field, Modal } from './ui';
 
 export type Values = Record<string, FormDataEntryValue>;
@@ -68,7 +68,7 @@ export function TaskEditor({task,day,project,data,mutate,onClose}:{
           <Field label="Start date"><input type="date" name="start_date" defaultValue={task?.start_date}/></Field>
           <Field label="Deadline time"><input type="time" name="due_time" defaultValue={task?.due_time}/></Field>
           <Field label="Priority"><select name="priority" defaultValue={task?.priority??data.settings.default_priority}>{priorities.map(x=><option key={x}>{x}</option>)}</select></Field>
-          <Field label="Status"><select name="status" defaultValue={task?.status}>{statuses.map(x=><option key={x}>{x}</option>)}</select></Field>
+          <Field label="Status"><select name="status" defaultValue={task?.roadmap_blocked?'Blocked':task?.status}>{taskStatuses.map(x=><option key={x}>{x}</option>)}</select></Field>
           <Field label="Estimated minutes"><input type="number" min="0" name="estimate_minutes" defaultValue={task?.estimate_minutes||0}/></Field>
           <Field label="Actual minutes"><input type="number" min="0" name="actual_minutes" defaultValue={task?.actual_minutes||0}/></Field>
           <Field label="Repeat rule"><input list="repeat-rules" name="recurrence_rule" defaultValue={task?.recurrence_rule} placeholder="Optional"/>

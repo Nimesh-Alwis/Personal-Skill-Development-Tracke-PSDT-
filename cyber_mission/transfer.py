@@ -15,6 +15,7 @@ from .schema import VERSION
 from .store import PHASE_FIELDS, PLANNING_FIELDS, TASK_FIELDS, PROJECT_FIELDS, JOURNAL_FIELDS, Store, fields, iso
 from .migrations import migrate_v1, snapshot
 from .migration_v3 import TABLES as V3_TABLES, migrate_v2, seed_v3
+from .migration_v4 import TABLES as V4_TABLES, migrate_v3
 from .planning import clock, deadline_rules, normalize_rule, preferred_zone
 
 FORMAT = "cyber-mission-roadmap"
@@ -23,7 +24,8 @@ V2_TABLES = (
     "recurring_completions", "occurrence_edits", "completion_history", "study_sessions",
     "planned_study", "day_order", "reminders", "notifications", "imports", "schema_migrations",
 )
-TABLES = V2_TABLES[:-1] + V3_TABLES + V2_TABLES[-1:]
+V3_WORKSPACE_TABLES = V2_TABLES[:-1] + V3_TABLES + V2_TABLES[-1:]
+TABLES = V3_WORKSPACE_TABLES[:-1] + V4_TABLES + V3_WORKSPACE_TABLES[-1:]
 MAX_IMPORT_BYTES = 25 * 1024 * 1024
 
 
@@ -65,7 +67,7 @@ def backup_summary(store, source):
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
         conn.execute("PRAGMA trusted_schema=OFF")
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (1, 2, VERSION) or conn.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+        if version not in (1, 2, 3, VERSION) or conn.execute("PRAGMA quick_check").fetchone()[0] != "ok":
             raise ValueError("Choose a valid Toodle or compatible legacy backup.")
         numbers = [f'{conn.execute(f"SELECT count(*) FROM {name}").fetchone()[0]} {label}'
                    for name,label in (("tasks","tasks"),("projects","projects"),
@@ -94,6 +96,11 @@ def validate_snapshot(store, copy):
     ).fetchone():
         raise ValueError("This backup is damaged.")
     copy.row_factory = sqlite3.Row
+    from .roadmap_views import canvas_state, validate_edges
+
+    validate_edges([tuple(row) for row in copy.execute("SELECT source_id,target_id FROM task_dependencies")])
+    for row in copy.execute("SELECT state FROM roadmap_canvases"):
+        canvas_state(json.loads(row[0]))
     settings = dict(copy.execute("SELECT key,value FROM settings"))
     if not {"timezone", "deadline_rules", "dashboard_sections", "roadmap_start", "roadmap_deadline", "daily_target", "theme", "backup_location", "font_size"}.issubset(settings) or settings.get("initialized") != "1":
         raise ValueError("This backup lacks required settings.")
@@ -138,12 +145,13 @@ def restore(store, source):
             copy.execute("PRAGMA trusted_schema=OFF")
             copy.execute("BEGIN")
             version = copy.execute("PRAGMA user_version").fetchone()[0]
-            if version in (1, 2):
+            if version in (1, 2, 3):
                 with closing(sqlite3.connect(":memory:")) as converted:
                     copy.backup(converted)
                     if version == 1:
                         migrate_v1(converted)
                     migrate_v2(converted)
+                    migrate_v3(converted)
                     return replace_from(store, converted)
             return replace_from(store, copy)
     except (sqlite3.Error, TypeError, KeyError) as error:
@@ -195,11 +203,11 @@ def import_workspace(store, source):
         raise ValueError("This file has already been imported.")
     try:
         data = json.loads(raw)
-        if data["format"] != "cyber-mission-workspace" or data["version"] not in (2, VERSION):
+        if data["format"] != "cyber-mission-workspace" or data["version"] not in (2, 3, VERSION):
             raise ValueError("Choose a Toodle or compatible legacy workspace export.")
         payload = data["tables"]
         legacy = data["version"] == 2
-        input_tables = V2_TABLES if legacy else TABLES
+        input_tables = {2: V2_TABLES, 3: V3_WORKSPACE_TABLES, VERSION: TABLES}[data["version"]]
         if not isinstance(payload, dict) or set(payload) != set(input_tables):
             raise ValueError("The workspace export is missing data tables.")
         with TemporaryDirectory() as folder:
@@ -212,6 +220,8 @@ def import_workspace(store, source):
                     staging.conn.execute("DELETE FROM schema_migrations")
                     for table in input_tables:
                         columns = {row["name"] for row in staging.rows(f"PRAGMA table_info({table})")}
+                        if table == "tasks" and data["version"] < 4:
+                            columns.remove("roadmap_blocked")
                         if not isinstance(payload[table], list):
                             raise ValueError(f"Invalid records for {table}.")
                         for row in payload[table]:
@@ -222,6 +232,8 @@ def import_workspace(store, source):
                     if legacy:
                         seed_v3(staging.conn)
                         staging.conn.execute("INSERT INTO schema_migrations VALUES(3,?)", (staging.stamp(),))
+                    if data["version"] < VERSION:
+                        staging.conn.execute("INSERT INTO schema_migrations VALUES(4,?)", (staging.stamp(),))
                     staging.conn.execute("INSERT OR IGNORE INTO imports VALUES (?)", (digest,))
                     staging._validate_all_schedules()
                 return replace_from(store, staging.conn)
@@ -330,7 +342,7 @@ def export_tasks(store, destination):
     timer_seconds = report(store)["timer_seconds_by_task"]
     columns = ["id", "phase", "phase_id", "parent_id", *TASK_FIELDS, *PLANNING_FIELDS,
                "position", "category_id", "project_id", "roadmap_id", "created_at", "updated_at", "archived",
-               "timer_seconds", "daily_completions"]
+               "roadmap_blocked", "timer_seconds", "daily_completions"]
     with Path(destination).open("w", encoding="utf-8-sig", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=columns)
         writer.writeheader()

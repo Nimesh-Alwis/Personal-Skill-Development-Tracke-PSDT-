@@ -1,0 +1,44 @@
+{
+  "format": "toodle-roadmap",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "root",
+      "type": "project",
+      "parent": null,
+      "title": "Learning Roadmap"
+    },
+    {
+      "id": "phase",
+      "type": "phase",
+      "parent": "root",
+      "title": "Foundation"
+    },
+    {
+      "id": "main",
+      "type": "task",
+      "parent": "phase",
+      "title": "Practice the basics"
+    },
+    {
+      "id": "guide",
+      "type": "task",
+      "parent": "main",
+      "title": "Read the guide",
+      "status": "Completed"
+    },
+    {
+      "id": "exercise",
+      "type": "task",
+      "parent": "main",
+      "title": "Complete an exercise"
+    }
+  ],
+  "dependencies": [
+    {
+      "source": "guide",
+      "target": "exercise",
+      "kind": "FS"
+    }
+  ]
+}

@@ -6,7 +6,7 @@ from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
-from . import reminders, transfer
+from . import reminders, transfer, roadmap_import, roadmap_views, roadmap_files
 from .agenda import calendar_items, deadlines, instances, sort_tasks, task_lists
 from .branding import TITLE
 from .planning import clock, deadline_rules
@@ -32,6 +32,8 @@ class DesktopAPI:
         self._timer = StudyTimer(self._store)
         self._undo = []
         self._redo = []
+        self._roadmap_changes = {}
+        self._roadmap_creations = {}
         self._tick_count = 0
         self._pending_restore = None
 
@@ -57,6 +59,12 @@ class DesktopAPI:
             "undo_import": self._undo_import, "reminder_action": self._reminder_action,
             "plan_block": self._plan_block, "category": self._category, "roadmap": self._roadmap,
             "undo": self._history, "restore": self._restore, "review": self._review,
+            "roadmap_graph": self._roadmap_graph, "roadmap_canvas": self._roadmap_canvas,
+            "roadmap_command": self._roadmap_command, "roadmap_parse": self._roadmap_parse,
+            "roadmap_validate": self._roadmap_validate, "roadmap_import": self._roadmap_import,
+            "roadmap_templates": self._roadmap_templates,
+            "roadmap_task_change": self._roadmap_task_change, "roadmap_replay": self._roadmap_replay,
+            "roadmap_replay_creation": self._roadmap_replay_creation,
         }
         try:
             if operation == "file":
@@ -109,6 +117,8 @@ class DesktopAPI:
     def _control_timer(self, action="read", task_id=None, minutes=0, project_id=None, category=""):
         timer = self._timer
         if action in ("start", "break"):
+            if task_id is not None and action == "start":
+                roadmap_views.require_dependencies(self._db, [task_id], start_only=True)
             timer.start(task_id, duration(minutes, "Focus minutes", 0, 240), project_id=project_id,
                         category=category, kind="Break" if action == "break" else "Work")
         elif action in ("stop", "pause", "resume"):
@@ -131,6 +141,14 @@ class DesktopAPI:
         settings["react_today_reflection"] = reflection[0] if reflection else ""
         scopes = task_lists(db)
         projects = db.rows("SELECT * FROM projects ORDER BY position,id")
+        for row in db.rows("""SELECT e.project_id, COUNT(*) AS total, SUM(t.status='Completed') AS done
+            FROM effective_projects e JOIN tasks t ON t.id=e.task_id WHERE t.archived=0
+            AND EXISTS(SELECT 1 FROM roadmaps r WHERE r.project_id=e.project_id)
+            AND NOT EXISTS(SELECT 1 FROM tasks child WHERE child.parent_id=t.id AND child.archived=0)
+            GROUP BY e.project_id"""):
+            project = next((p for p in projects if p['id'] == row['project_id']), None)
+            if project is not None:
+                project['progress'] = round(100 * row['done'] / row['total'])
         weekly_capacity = {row["weekday"]: row["minutes"] for row in db.rows("SELECT * FROM weekly_capacity")}
         active_projects = [row for row in projects if not row["is_muted"] and not row["archived"]
                            and row["status"] not in ("Completed", "On Hold")]
@@ -152,7 +170,7 @@ class DesktopAPI:
             "upcoming": self._paint(scopes["Upcoming"][:15]), "recent": self._paint(active["recent"][:12]),
             "tasks": self._paint(list(instances(db, templates=True))),
             "projects": projects, "categories": db.rows("SELECT * FROM categories ORDER BY position,id"),
-            "roadmaps": db.rows("SELECT * FROM roadmaps ORDER BY position,id"),
+            "roadmaps": roadmap_views.library(db),
             "phases": db.rows("SELECT * FROM phases ORDER BY position,id"),
             "journal": db.rows("SELECT * FROM journal ORDER BY day DESC,id DESC"), "entries": entries,
             "byCategory": dict(active["seconds_by_category"]), "analytics": {
@@ -227,7 +245,7 @@ class DesktopAPI:
             return identifier
         previous = db.row("tasks", identifier) if identifier else {}
         before = read_branch(db, identifier) if identifier else None
-        task = previous | values
+        task = previous | ({"roadmap_blocked": 0} if "status" in values else {}) | values
         key = db.save_task(task.get("phase_id"), task.get("parent_id"), task, identifier)
         if before is not None:
             self._remember(before, key)
@@ -388,6 +406,146 @@ class DesktopAPI:
         original = self._db.row("roadmaps", identifier) if identifier else {}
         return group_save(self._db, "roadmaps", original | values, identifier)
 
+    def _roadmap_graph(self, identifier):
+        return roadmap_views.graph(self._db, identifier)
+
+    def _roadmap_canvas(self, identifier, state, revision):
+        return roadmap_views.save_canvas(self._db, identifier, state, revision)
+
+    def _roadmap_parse(self, outline=None, name=None, content=None, table=None, mapping=None):
+        if table is not None:
+            return {"document": roadmap_import.from_table(table, mapping or {})}
+        if name is not None:
+            return roadmap_import.read_source(name, roadmap_files.image_bytes(content))
+        return {"document": roadmap_import.parse_text(outline)}
+
+    def _roadmap_validate(self, document):
+        _, counts, warnings = roadmap_import.clean_document(document)
+        return dict(counts=counts, warnings=warnings)
+
+    def _roadmap_import(self, document, target, existing=None, allow_repeat=False):
+        return roadmap_import.commit(self._db, document, target, existing, allow_repeat)
+
+    def _roadmap_templates(self, name=None):
+        if name is not None:
+            return roadmap_import.template(name)
+        return dict(builtins=list(roadmap_import.TEMPLATES), saved=[
+            row | {"document": json.loads(row["document"])}
+            for row in self._db.rows("SELECT * FROM roadmap_templates ORDER BY title,id")])
+
+    def _roadmap_task_change(self, identifier, values=None, done=None):
+        db = self._db
+        before = read_branch(db, identifier)
+        if not before[0]:
+            raise ValueError("This task no longer exists.")
+        if done is not None:
+            db.set_completed(identifier, bool(done))
+        else:
+            record = db.row("tasks", identifier) | ({"roadmap_blocked": 0} if values and "status" in values else {}) | (values or {})
+            db.save_task(record["phase_id"], record["parent_id"], record, identifier)
+        return self._remember_roadmap(identifier, before, read_branch(db, identifier))
+
+    def _remember_roadmap(self, identifier, before, after):
+        token = uuid4().hex
+        self._roadmap_changes[token] = (identifier, before, after)
+        if len(self._roadmap_changes) > 200:
+            del self._roadmap_changes[next(iter(self._roadmap_changes))]
+        return token
+
+    def _roadmap_replay(self, token, redo=False):
+        if token not in self._roadmap_changes:
+            raise ValueError("This task change is no longer available to undo.")
+        identifier, before, after = self._roadmap_changes[token]
+        if set(read_branch(self._db, identifier)[0]) != set(before[0]):
+            raise ValueError("This task's children have changed. The action could not be reversed safely.")
+        apply_change(self._db, before if redo else after, after if redo else before)
+
+    def _record_roadmap_creation(self, keys):
+        token = uuid4().hex
+        self._roadmap_creations[token] = roadmap_views.capture_creation(self._db, keys)
+        if len(self._roadmap_creations) > 120:
+            del self._roadmap_creations[next(iter(self._roadmap_creations))]
+        return token
+
+    def _roadmap_replay_creation(self, token, redo=False):
+        if token not in self._roadmap_creations:
+            raise ValueError("This creation is no longer available to undo.")
+        roadmap_views.replay_creation(self._db, self._roadmap_creations[token], redo)
+
+    def _roadmap_command(self, action, identifier=None, values=None):
+        db = self._db
+        values = values or {}
+        if action == "create":
+            with roadmap_views.transaction(db):
+                return roadmap_views.create_view(db, values.get("title", ""), values.get("project_id"))
+        if action == "dependency":
+            return roadmap_views.set_dependency(db, identifier, **values)
+        if action == "paste":
+            mapping = roadmap_import.paste(db, identifier, **values)
+            return {"mapping": mapping, "token": self._record_roadmap_creation(mapping.values())}
+        if action == "create_node":
+            graph = self._roadmap_graph(identifier)
+            project = graph["roadmap"]["project_id"]
+            parent = next((node for node in graph["nodes"] if node["id"] == values["parent"]), None)
+            if parent is None:
+                raise ValueError("The parent has changed.")
+            row = parent["record"]
+            title = values["title"]
+            if values["phase"]:
+                if parent["type"] != "project":
+                    raise ValueError("A phase belongs directly beneath the project.")
+                key = f'p{db.save_phase(dict(title=title, project_id=project, roadmap_id=None if project else identifier))}'
+            else:
+                phase = row["id"] if parent["type"] == "phase" else row.get("phase_id")
+                task = row["id"] if parent["type"] == "task" else None
+                roadmap = identifier if project is None else row.get("roadmap_id")
+                key = f't{db.save_task(phase, task, dict(title=title, project_id=project, roadmap_id=roadmap))}'
+            return {"key": key, "token": self._record_roadmap_creation([key])}
+        if action == "template":
+            clean, _, _ = roadmap_import.clean_document(values["document"])
+            title = values["title"].strip()
+            if not title:
+                raise ValueError("Enter a template name.")
+            with roadmap_views.transaction(db):
+                return db._insert("roadmap_templates", {"title": title, "document": json.dumps(clean, ensure_ascii=False)})
+        view = db.row("roadmaps", identifier)
+        if action == "phase_duplicate":
+            from .groups import group_duplicate
+
+            return group_duplicate(db, "phases", values["phase_id"])
+        if action == "phase_move":
+            return roadmap_views.phase_reorder(db, values["phase_id"], values["offset"], identifier)
+        if action == "phase_delete":
+            phase_id = values["phase_id"]
+            if not any(n["id"] == f"p{phase_id}" for n in self._roadmap_graph(identifier)["nodes"]):
+                raise ValueError("This phase does not belong to the roadmap.")
+            self._timer.checkpoint()
+            transfer.automatic_backup(db)
+            if self._timer.task_id and db.row("tasks", self._timer.task_id)["phase_id"] == phase_id:
+                self._timer.stop()
+            return db.delete("phases", phase_id)
+        if action == "rename":
+            return self._roadmap({"title": values["title"]}, identifier)
+        if action == "link":
+            if view["project_id"] is not None:
+                raise ValueError("This roadmap already has a linked project.")
+            db.row("projects", values["project_id"])
+            with roadmap_views.transaction(db):
+                db._update("roadmaps", identifier, {"project_id": values["project_id"]})
+            return identifier
+        state, _ = roadmap_views.load_canvas(db, identifier)
+        if action == "archive":
+            with roadmap_views.transaction(db):
+                db.conn.execute("""INSERT INTO roadmap_canvases(roadmap_id,archived) VALUES(?,?)
+                    ON CONFLICT(roadmap_id) DO UPDATE SET archived=excluded.archived""", (identifier, int(values["archived"])))
+            return identifier
+        if action == "duplicate" and view["project_id"] is not None:
+            with roadmap_views.transaction(db):
+                new = roadmap_views.create_view(db, view["title"] + " (copy)", view["project_id"])
+                db._insert("roadmap_canvases", {"roadmap_id": new, "state": json.dumps(state, ensure_ascii=False)})
+                return new
+        raise ValueError("Unknown roadmap action.")
+
     def _review(self, reflection=""):
         with self._db.conn:
             self._db.conn.execute("INSERT OR REPLACE INTO daily_reviews VALUES(?,?)",
@@ -402,6 +560,8 @@ class DesktopAPI:
         self._timer.stop()
         self._undo.clear()
         self._redo.clear()
+        self._roadmap_changes.clear()
+        self._roadmap_creations.clear()
         return (transfer.restore if kind == "backup_preview" else transfer.import_workspace)(self._db, path).name
 
     def _parse_project(self, outline):
@@ -415,7 +575,7 @@ class DesktopAPI:
     def _undo_import(self):
         return undo_import(self._db)
 
-    def _file(self, action, identifier=None):
+    def _file(self, action, identifier=None, extension=None, content=None, page=None):
         import webview
 
         options = {
@@ -428,7 +588,14 @@ class DesktopAPI:
             "progress_export": ("Markdown (*.md)", "toodle-progress.md"),
             "backup": ("SQLite backup (*.sqlite3)", "toodle-backup.sqlite3"),
             "backup_preview": ("SQLite backup (*.sqlite3)", None),
+            "roadmap_import": ("Roadmap files (*.md;*.txt;*.json;*.csv;*.xlsx)", None),
         }
+        if action in ("roadmap_export", "roadmap_example"):
+            allowed = {"roadmap_export": ("png", "svg", "pdf", "md", "json"),
+                       "roadmap_example": ("md", "txt", "json", "csv", "xlsx")}
+            if extension not in allowed[action]:
+                raise ValueError("Choose a supported roadmap format.")
+            options[action] = (f"{extension.upper()} (*.{extension})", f"toodle-roadmap.{extension}")
         if action not in options or self._window is None:
             raise ValueError("Choose a supported desktop file action.")
         kind, name = options[action]
@@ -437,16 +604,25 @@ class DesktopAPI:
         if not chosen:
             return None
         path = Path(chosen[0] if isinstance(chosen, (tuple, list)) else chosen)
-        return self._worker.submit(self._file_operation, action, path, identifier).result()
+        return self._worker.submit(self._file_operation, action, path, identifier, extension, content, page).result()
 
-    def _file_operation(self, action, path, identifier):
+    def _file_operation(self, action, path, identifier, extension=None, content=None, page=None):
         db = self._db
+        if action == "roadmap_import":
+            with path.open("rb") as selected:
+                return roadmap_import.read_source(path.name, selected.read(roadmap_import.MAX_BYTES + 1))
         if action == "project_import":
             document = read_project(path)
             _, counts, warnings = validated(document)
             return {"document": document, "counts": dict(counts), "warnings": warnings}
         if path.resolve() == db.path.resolve():
             raise ValueError("Choose a different path from the active Toodle database.")
+        if action == "roadmap_export":
+            roadmap_files.write_export(path, extension, content, page)
+            return {"name": path.name}
+        if action == "roadmap_example":
+            roadmap_files.atomic_write(path, roadmap_files.example(extension))
+            return {"name": path.name}
         if action in ("backup_preview", "workspace_preview"):
             if action == "backup_preview":
                 summary = transfer.backup_summary(db, path)

@@ -52,7 +52,7 @@ class UpgradeTests(unittest.TestCase):
     def test_legacy_migration_backup_and_restart(self):
         self.legacy()
         db = self.open("v1.sqlite3")
-        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], 3)
+        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], 4)
         self.assertEqual(len(db.tree()[0]), 1)
         self.assertEqual(db.row("phases", 7)["description"], "Keep")
         self.assertEqual(db.settings()["display_name"], "Learner")

@@ -34,7 +34,7 @@ export function TaskLine({task,onOpen,onToggle}:{task:Task;onOpen:()=>void;onTog
       {done?<Check size={17}/>:<Circle size={17}/>}
     </Button>
     <button type="button" className="task-title" onClick={onOpen}><strong>{task.title}</strong>
-      {task.project&&<span>{task.project}</span>}</button>
+      {(task.project||task.blocked)&&<span>{[task.project,task.blocked?'Blocked':''].filter(Boolean).join(' · ')}</span>}</button>
     <Deadline task={task}/><Button className="icon task-chevron" onClick={onOpen} aria-label={`Details for ${task.title}`}><ChevronRight size={15}/></Button>
   </div>;
 }

@@ -44,7 +44,8 @@ try {
     $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
     if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'VERSION must contain a three-part release version.' }
 
-    New-Item -ItemType Directory -Force -Path 'build/prerequisites','release/Toodle','release/Toodle/icons' | Out-Null
+    New-Item -ItemType Directory -Force -Path 'build/prerequisites','release/Toodle','release/Toodle/icons',
+        'release/Toodle/docs','release/Toodle/templates' | Out-Null
     if (-not $WebView2Installer) {
         $WebView2Installer = 'build/prerequisites/MicrosoftEdgeWebview2Setup.exe'
         if (-not (Test-Path -LiteralPath $WebView2Installer)) {
@@ -109,6 +110,10 @@ try {
     Invoke-Checked $Python @('-m','zipfile','-c',$portable,$bundle)
     Invoke-Checked $Python @('-m','zipfile','-t',$portable)
     Copy-Item -LiteralPath 'RELEASE_NOTES.md','INSTALLATION_GUIDE.md' -Destination $release
+    Copy-Item -LiteralPath 'docs/roadmaps.md' -Destination (Join-Path $release 'docs')
+    foreach ($extension in @('md','txt','json','csv','xlsx')) {
+        Copy-Item -LiteralPath "templates/toodle-roadmap-example.$extension" -Destination (Join-Path $release 'templates')
+    }
     Copy-Item -LiteralPath 'cyber_mission/assets/toodle.ico','cyber_mission/assets/toodle.png' -Destination (Join-Path $release 'icons')
     $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  Toodle-Setup.exe" | Set-Content -LiteralPath (Join-Path $release 'SHA256SUMS.txt') -Encoding ascii

@@ -1,0 +1,5 @@
+PROJECT: Learning Roadmap
+PHASE: Foundation
+MAIN TASK: Practice the basics
+SUBTASK: [x] Read the guide
+SUBTASK: [ ] Complete an exercise

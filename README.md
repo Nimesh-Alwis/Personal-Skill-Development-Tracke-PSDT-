@@ -1,6 +1,6 @@
 # Toodle — Plan Better. Achieve More.
 
-Toodle 3.3.0 is an offline Windows desktop planner for projects, personal tasks, learning, deadlines, and time tracking. Its customizable dashboard brings together today's priorities, upcoming deadlines, work targets, a focus timer, and productivity charts.
+Toodle 3.4.0 is an offline Windows desktop planner for projects, personal tasks, visual roadmaps, learning, deadlines, and time tracking. Its customizable dashboard brings together today's priorities, upcoming deadlines, work targets, a focus timer, and productivity charts.
 
 ![Toodle dashboard in a custom dark theme, showing work capacity, progress, weekly productivity, and the focus timer](docs/screenshots/dashboard.png)
 
@@ -32,6 +32,8 @@ npm.cmd --prefix frontend run build
 
 Dependency installation needs internet access or local caches. Toodle runs offline after installation. The packaged build runs without Python or Node.js installed separately.
 
+To check the new roadmap features from VS Code, open **Terminal → New Terminal** in the repository folder and run the commands above. The last command opens Toodle in its own desktop window; choose **Roadmaps** in the sidebar. After editing React files, run `npm.cmd --prefix frontend run build` again and restart the app to see the changes. The Vite browser preview alone does not provide the Python desktop API used by Roadmaps.
+
 ## Use the React dashboard
 
 Choose **Customize** to reorder cards by dragging or using the up and down buttons. Clear a checkbox to hide its card. Toodle saves the layout in your local workspace. Click a dashboard count to open the corresponding view. Select a task or project to show its actions, and find completed Today tasks in **Done** below the open tasks.
@@ -45,6 +47,17 @@ Use **Ctrl+K** to search or run a command, **Ctrl+N** to add a task, and **Refre
 | [![Project cards and the selected project's actions](docs/screenshots/projects.png)](docs/screenshots/projects.png) | [![Focus Mode with a 25-minute timer and break controls](docs/screenshots/focus-mode.png)](docs/screenshots/focus-mode.png) |
 
 [![Settings in light mode, showing appearance, workspace preferences, reminders, and backups](docs/screenshots/settings.png)](docs/screenshots/settings.png)
+
+## Visual roadmaps (new in 3.4.0)
+
+Open **Roadmaps** from the sidebar, or open a project and choose **Roadmap**. Create a standalone plan or several views of one project. Linked views share the same phases, tasks, deadlines, progress, and timer records; each view saves its own layout and canvas settings.
+
+- Switch between vertical tree, horizontal tree, mind map, and flowchart layouts. Drag and resize cards, zoom and pan, navigate with the minimap, and use the outline, search, and focus controls to find work.
+- Edit tasks and phases from the canvas. Add task dependencies as warnings or enforce them when starting or completing work.
+- Import an outline from pasted text, Markdown, plain text, CSV, Excel, or JSON. Review and edit the preview before saving, or start with a built-in template.
+- Export a selection, branch, visible canvas, or full roadmap as PNG, SVG, PDF, Markdown, or portable JSON.
+
+To try it, open **Roadmaps**, create a roadmap, add a few tasks, and switch layouts. For a sample import, use [toodle-roadmap-example.json](templates/toodle-roadmap-example.json). The [roadmap guide](docs/roadmaps.md) explains editing, project links, imports, exports, and recovery in detail.
 
 ## Use the classic interface
 
